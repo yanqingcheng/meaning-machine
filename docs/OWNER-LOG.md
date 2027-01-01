@@ -355,6 +355,28 @@ Conventions:
 >
 > also do we have any legal or privacy  requirements
 
+---
+
+## 2027-01-01 - Telemetry Goals, Social Extensibility (Friends' Cards), Scalability, and Security Priorities
+
+`[Editorial: Context - Qing flagged that the previous message dumped too much detail, and laid out her concrete priorities for telemetry/spend runway, future friend-card social extensibility, scaling to hundreds+ users via Twitter sharing, and security.]`
+
+> You've dumped a detail again. What are the telemetry flows that I actually want or need? Also can I just dump some more random things at you? I'm just thinking.
+>
+> One is extensibility because I'm just thinking about my marketing strategy for this. I have a lot of Twitter friends with a lot of followers who, if I can get them bought into the concept, we could bring in a lot of users very quickly. For retention and for engagement this thing would need to go slightly social network eventually, right? You've got your own card but what if you could collect your friends' cards to show on your page for you and see your visions together? I think people like if the whole frame is meaning: friends are more meaningful than strangers. Strangers are meaningful in their own way so that's one angle.
+>
+> Just wanting to make sure that what we choose scales with that. Obviously if it gets expensive then we want to make things paid but it needs to be scalable.
+>
+> The other thing is security, so a few bullet points under that:
+> - Making sure that nothing that I'm depending on gets hacked.
+> - Making sure that nothing bad ends up in the public repo.
+> - Making sure that we are secure against people actively trying to hack the site, trying to take the site down, or trying to inject bad content onto the site.
+>
+> A lot of my goals for the site are to go really wide and have hundreds of users so we got to think about that basically.
+>
+> Making sure that, with the telemetry, I'm in control: I always understand what the uptake is, where it's spread, what's working well, what's working badly, and where people are bouncing off. Also feeling in control of my spending, my budgets, projections, and graphs of when various free budgets are going to run out and things like that
+
+
 
 
 
