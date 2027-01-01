@@ -77,7 +77,7 @@ it("INV-1,2,4,6,7,9 follows an anonymous bundle across owner review and removal"
   expect((await api("paint", paint)).card.versions).toHaveLength(1);
   await expect(
     api("paint", { ...paint, revision: b.contribution.revision, idempotencyKey: "two" }),
-  ).rejects.toThrow("402");
+  ).rejects.toThrow("Use your own Gemini key");
   const secret = "temporary";
   b = await api(
     "paint",
@@ -251,7 +251,7 @@ it("publishes only the approved photo and latest sprite, then cascades deletion"
     kind: "sheet",
     idempotencyKey: "additional",
   };
-  await expect(api("paint", more, token)).rejects.toThrow("402");
+  await expect(api("paint", more, token)).rejects.toThrow("Use your own Gemini key");
   expect((await api("paint", more, token, "POST", "temporary")).sheet.status).toBe("ready");
   await api("me/account", undefined, token, "DELETE");
   await expect(read(published)).rejects.toThrow();

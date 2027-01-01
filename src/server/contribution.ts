@@ -215,7 +215,7 @@ export async function edit(uid: string, input: z.infer<typeof editSchema>) {
     ensure(
       sheet &&
         c.revision === input.revision &&
-        ["prompts_ready", "art_painted", "private_saved"].includes(c.phase) &&
+        ["prompts_ready", "art_painted", "private_saved", "unpublished"].includes(c.phase) &&
         entries.length === input.entries.length &&
         sheet.status !== "generating" &&
         card?.status !== "generating",

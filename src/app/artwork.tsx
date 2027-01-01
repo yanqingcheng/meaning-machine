@@ -200,7 +200,7 @@ export function Artwork({
         if (key) void run(() => paint(key, action === "card" ? "card" : "sheet"));
       }}
     >
-      {prompts}
+      {(!card || ready) && prompts}
       <label>
         Your Gemini API key for this request
         <input name="key" type="password" required autoComplete="off" />
@@ -215,6 +215,11 @@ export function Artwork({
         <>
           {prompts}
           <button onClick={() => run(() => paint())}>{w.paint}</button>
+          <details>
+            <summary>Already painted once? Use your own Gemini key</summary>
+            <p>Paint each image separately. Your key is cleared after each request.</p>
+            {repaint}
+          </details>
         </>
       )}
       {!ready && !card && repaint}
@@ -337,7 +342,7 @@ export function Artwork({
             onClick={() =>
               run(async () => {
                 const current = card && version !== card.selectedVersionIndex ? await edit() : view;
-                if (c.phase !== "private_saved" || share)
+                if (c.phase === "art_painted" || share)
                   await api("submit", {
                     id: c.id,
                     revision: current.contribution.revision,
