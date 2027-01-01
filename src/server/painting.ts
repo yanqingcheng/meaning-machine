@@ -17,7 +17,7 @@ export async function render(user:User,input:z.infer<typeof paintSchema>,key?:st
  if(a.attempt?.key===idempotencyKey)return {b}
  ensure(c.revision===revision&&a.status!=="generating"&&a.status!=="outcome_unknown","Reload your artwork first")
  const u=await requireAccount(tx,uid),cfg=await config(tx)
- const field=kind==="card"?"cardsGeneratedCount":"spriteSheetsGeneratedCount"
+ const field=kind==="card"?"cardsGeneratedCount" as const:"spriteSheetsGeneratedCount" as const
  if(free){
  ensure(b.card&&u.stats[field]===0&&a.status!=="ready","Use your own Gemini key to repaint",402)
  ensure(cfg.launchMode!=="google_required_for_card"||user.google,"Google sign-in required",403)
