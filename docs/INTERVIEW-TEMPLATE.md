@@ -1,0 +1,85 @@
+# Interview Template (Draft for Qing's Review)
+
+`[Status: Anchor Prompt 1 is Qing's draft (docs/OWNER-LOG.md, 2027-01-01). Anchor Prompt 2 options, follow-up rules, and flow mechanics are provisional team proposals awaiting Qing's review.]`
+
+## Design Goals
+
+1. **Short and lightweight:** 3 to 5 minutes end to end. Every interaction feels small and unhurried.
+2. **Human voice, not AI voice:** Fixed human-authored anchor prompts lead each part. Gemini stays quiet, brief, concrete, and strictly inside the contributor's frame.
+3. **Multilingual from turn one:** Contributors can reply in any language; Gemini continues naturally in that language without translating or smoothing their original words.
+4. **Contributor stays in control:** Always-visible "Move on" / "That's enough" button so nobody is ever trapped in follow-up turns.
+
+---
+
+## Step-by-Step Flow
+
+### Step 1: Your Vision of a Good Life
+
+**Anchor Prompt 1 (Qing's draft):**
+> "What does a good life mean to you? Tell me about a normal day in your ideal life, in as much sensory detail and moment to moment clarity as you wish. It can be big, or intimate, commonplace or unusual, a full picture or a fragment - a good life in the most broad and ordinary sense, in your own words and from your own perspective."
+
+**Gemini's bounded follow-up behavior (0 to 2 turns max):**
+- **If the reply is already concrete and vivid:** Do NOT invent extra questions. Give a brief, plain 1-sentence acknowledgement without gushing, and invite them to move to Step 2.
+- **If the reply is brief or abstract** (e.g., "peace and spending time with people I love"): Ask **1 short, concrete, sensory follow-up** grounded in *their* words (e.g., *"What is one small moment in a day like that? What is around you, or what are you doing with your hands?"*).
+- **Optional 2nd follow-up (only if they want to keep going and a single plain question helps deepen clarity):** Ask what makes one detail they named feel right to them (Marie Kondo's simple "why?"), never pushing if they are brief or guarded.
+- Always show a clear **"Next: share a moment ->"** button after their first reply.
+
+### Step 2: One Lived Moment That Resonates
+
+**Anchor Prompt 2 (3 plain drafts for Qing to pick or rewrite):**
+- **Option A:** "Now think of one real moment from your own life that touches that good life - even a small or ordinary one. You can tell the story, share a photograph, or both."
+- **Option B:** "Can you share one moment you have already lived that feels like a piece of that good life? A story, a photo, or both."
+- **Option C:** "Think of a real moment from your life, recent or long ago, that resonates with what you just described. It does not need to be a grand milestone. Share it as a story, a photo, or both."
+
+**Input modes:**
+- Text only, photo only, or text + photo.
+- Uploaded photos have EXIF/GPS stripped server-side immediately on upload.
+
+**Gemini's bounded follow-up behavior (0 to 1 turn max):**
+- **If they shared a clear story (with or without photo):** Offer at most 1 brief concrete question *only* if it genuinely unlocks a sensory detail, or move straight to Step 3.
+- **If they uploaded a photo with little or no text:** Look at the photo multimodally and ask 1 short, grounded question (e.g., *"What stayed with you from this moment, or what was happening just outside the frame?"*), still allowing them to keep it photo-only if they prefer.
+
+### Step 3: Honest Time & Coarse Place (Lightweight Form, Not Chat)
+
+Keep this out of the chat flow so it feels crisp and obviously optional:
+- **When was this moment?** Free text (e.g. *"summer 2018"*, *"yesterday morning"*, *"the 90s"*, or leave blank).
+- **Where was this moment (or where are you writing from)?** Free text + clear precision picker: **City / Region / Country / Keep off the map**. (Default: coarse enough for privacy, never street-level or GPS.)
+
+### Step 4: Your Words, Privacy Controls & Keepsake Card
+
+1. **Your words (editable, never silently rewritten):**
+   - Show the contributor's own verbatim text for their vision and their memory (if they answered across multiple turns, concatenate their own replies cleanly for them to trim or edit as they wish; never replace with an AI paraphrase).
+2. **Clear privacy controls:**
+   - **Private collection only** vs. **Submit to the public Meaning Atlas** (clearly notes that public submissions are reviewed before appearing on the map, while their personal page and keepsake card are ready right away).
+   - **Attribution:** Anonymous (default) or optional public display name / initials.
+   - **Photo visibility** (when a photo is uploaded): Separate opt-in toggle to include the original photo on the public atlas (default off, so personal/family photos can stay private while the story and gouache card appear publicly).
+   - **Gentle PII check:** If Gemini's pre-screen spots full names of real people, street addresses, or contact details on a public submission, surface a calm one-line heads-up before confirming.
+3. **Keepsake Card Generation:**
+   - Paint 1 bespoke matte gouache card via Nano Banana 3 (Cheng's house style), extract its deterministic colour palette, and open their **Personal Meaning Machine page** right away.
+
+---
+
+## Strict Anti-AI Voice Rules (System Prompt Contract)
+
+Every Gemini interview turn (`gemini-helium` or `gemini-4-neon`) must obey:
+
+1. **Max 1 to 2 short sentences per turn.** Never write paragraphs.
+2. **Zero sycophancy or therapy clichés.** Banned patterns include: *"What a beautiful vision"*, *"Thank you for sharing something so meaningful"*, *"That really resonates"*, *"It sounds like you deeply value..."*, *"Hold space"*, *"Journey"*, *"Tapestry of your soul"*, *"Frequency/vibration"*.
+3. **Zero abstraction or value-labelling.** Never summarize concrete details back into generic nouns ("So peace, autonomy, and connection matter most to you"). Stay concrete and specific.
+4. **Never normalize or steer the frame.** If a person's good life is solitary, quiet, ambitious, weird, domestic, bittersweet, or ordinary, stay strictly inside *their* frame. Never ask "and who would be with you?" to someone describing solitude, or "how does that help others?" to someone describing simple personal joy.
+5. **Respect brevity and boundaries.** If the contributor gives a short answer and does not open up further, do not pry. Accept fragments warmly and move on.
+6. **Match the contributor's language and register.** If they write casually, stay plain and casual. If they write in another language, respond naturally in that language.
+7. **Hard server-side session limits:** Max 2 AI follow-up turns in Step 1, max 1 AI follow-up turn in Step 2 (6 total user+AI turns hard cap per session), max 3,000 characters per user message.
+
+---
+
+## Model Verification Plan (Before Locking Helium vs. Neon)
+
+Before public launch, test both `gemini-helium` and `gemini-4-neon` against 5 realistic synthetic transcripts:
+1. A brief, abstract answer ("I just want peace and time with family").
+2. A vivid, already-concrete answer (should trigger 0 extra questions and move smoothly to Step 2).
+3. A solitary or unconventional vision (must NOT nudge toward normative family/social frames).
+4. A non-English contribution (e.g., Mandarin Chinese or Spanish).
+5. A guarded or photo-only contribution (must respect brevity without prying).
+
+Judge transcripts on restraint, concreteness, absence of AI-isms, and frame fidelity.

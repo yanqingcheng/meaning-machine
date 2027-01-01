@@ -239,4 +239,13 @@ Conventions:
 >
 > but yeah, for today my first goal is to get the interview template/data format agreed, and then figure out the system level design. then we can come up with the initial personal view and the initial atlas view. Once we have implemented these then we can launch to friends and family to start populating the map
 
+---
+
+## 2027-01-01 - Draft Opening Interview Prompt (Vision of a Good Life)
+
+`[Editorial: Context - Qing riffed on the primary-source quotes from Mark Lippmann, Marie Kondo, and David Chapman to draft Anchor Prompt 1 for the interview.]`
+
+> how about "What does a good life mean to you? Tell me about a normal day in your ideal life, in as much sensory detail and moment to moment clarity as you wish. It can be big, or intimate, commonplace or unusual, a full picture or a fragment - a good life in the most broad and ordinary sense, in your own words and from your own perspective. "
+
+
 

@@ -60,7 +60,7 @@ From Qing's kickoff ([docs/OWNER-LOG.md](docs/OWNER-LOG.md), 2027-01-01 Part B):
 `[Editorial: Items Qing floated to explore or marked as working choices open to challenge.]`
 
 - **Bibliography in `README.md`:** Citing Mark Lippmann, Marie Kondo, David Chapman, and other key sources (initial draft added to `README.md` for Qing's review).
-- **Exact interview authorship:** Qing will riff from choice verbatim quotes from the primary sources (Mark Lippmann, Marie Kondo, David Chapman) to shape the interview questions.
+- **Exact interview authorship:** Qing drafted Anchor Prompt 1 for the vision question (`docs/OWNER-LOG.md`, 2027-01-01); Anchor Prompt 2 (the lived moment) and the full interview template are in draft in [docs/INTERVIEW-TEMPLATE.md](docs/INTERVIEW-TEMPLATE.md).
 - **Collective resonance / non-resonance framing:** Qing wants to think more about how resonance and non-resonance should show up on the atlas; parked for now while starting with a basic, universal initial atlas view.
 - **Guest access vs. Google Sign-In:** Many contributors may want to stay anonymous; deciding the balance between guest access controls and optional Google Sign-In.
 - **Longer-term personal view features:** Full personal visual lenses (Forest, Tapestry, Cosmos, temporal awareness, themes, significance, Meaning Mirror) are TBD after the simple, beautiful initial personal page.
