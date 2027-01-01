@@ -406,6 +406,19 @@ Conventions:
 >
 > "Share an intention or vision you have for 2027: a new year's resolution, a goal or just a hope for the world. Be as concrete and everyday or as grand and idealistic as you wish."
 
+---
+
+## 2027-01-01 - Database Vendor Restraint, Architecture Tripwires, and Agent Orientability
+
+`[Editorial: Context - Qing raised vendor/cold-start/geography questions on swapping to Neon Postgres, chose to keep our stack clear with explicit architecture tripwires and priority dimensions so any incoming agent immediately spots when a new request crosses an architectural assumption. Private quota note omitted for public-repo hygiene.]`
+
+> hmm, I'm a bit reluctant to add an unfamiliar vendor - how easy would it be to migrate later? and are there performance implications? I want everything super smooth and slick. are there geography implications?
+>
+> how can we keep documentation clear in this codebase so if I ask for something that exceeds our architectures assumptions, the agent I work with notices? (`[redacted: private quota note]` so the agent-orientability goal is very high! other model families who are less sensible than you will need to take over).
+>
+> let's make sure our different dimensions of priorities are clear
+
+
 
 
 
