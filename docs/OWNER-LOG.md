@@ -317,6 +317,45 @@ Conventions:
 
 > could we include a retry (BYOK)? I don't want to leave people stuck while I'm waiting for the payments answer
 
+---
+
+## 2027-01-01 - Flow 2 to Flow 5 Decisions, Two-Plane Atlas, Translations, Invite Codes, Telemetry, and Legal/Privacy
+
+`[Editorial: Context - Walking through Flows 2 to 5 one by one. Qing confirmed BYOK for extra memories, up to 3 memories up front on one sprite sheet, public atlas as landing page with two planes (Ideals placed by "where does this vision take place" and Memories through time), sprites-only public atlas, optional keepsake card on public pins, flipping to a person's other approved memories, 5 common site languages with async translation/screening, webhook ping to her notification bot, personal invite codes for invite-only testing, plus raising telemetry flows and legal/privacy requirements. Minor private infrastructure/bot names redacted for public-repo hygiene.]`
+
+> yeah. I think we can do BYOK for add more memories too for now - all those can become payment or donation links instead/as well I'd we're going for that.
+>
+> hmm we should let people add as many memories as they want up front in flow one though up to as many as we think would fit on a sprite sheet. at least 3 right?
+>
+> yeah I think the public atlas is the landing page, with a nice clear add your own icon that takes you to the contribute page (or see your own/ personal page if you've already contributed)
+>
+> then there's actually two planes right - there's the ideal life plane (where pins are based on user location - we'll have to think about how to space them out) and the memories plane (which goes through tike)
+>
+> I don't want non sprite memories on the page really.
+>
+> I think it should be optional whether to include the keepsake card with the pin or not
+>
+> I think going to that person's other memories would be nice
+>
+> oh! not where are you now - "where does this vision take place" for the map pin. somebody might want to move
+>
+> oh yeha we haven't talked about how translations work yet. it would be nice to keep people's original words, but the main site be in a small number of common languages. we can have `[redacted: local subscription models]` do translations, whoever is better at it.
+>
+> I also like the idea of....... idk, redrawing the global map somehow? based on what's on it?
+>
+> but yeah was it not in the original promot that I want to offload as much async work to my subscription quotas as I cna?
+>
+> yeah I think that set is sensible for languages.
+>
+> I think it would be good if we can wire a ping to my bots - `[redacted: private bot names]`. I could wire up a dedicated bot for handling stuff.
+>
+> I think invite only while I'm testing (but each person gets their own invites)?
+>
+> you haven't given me any telemetry flows
+>
+> also do we have any legal or privacy  requirements
+
+
 
 
 
