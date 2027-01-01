@@ -255,6 +255,15 @@ Conventions:
 
 > Tell me about a meaningful memory from your life, perhaps one that resonates with your vision of your ideal life. A meaningful memory doesn't have to be of a life defining moment - meaning is a quality, not a thing, and can come from the littlest daily rituals or the most beautiful grand experiences. Give as much detail as you like, in as subjective terms as you wish. Metaphors and analogies are as welcome as vivid descriptions.
 
+---
+
+## 2027-01-01 - Interview Follow-up Example Correction
+
+`[Editorial: Context - Reply to the Step 1 follow-up example ("what are you doing with your hands?") in docs/INTERVIEW-TEMPLATE.md.]`
+
+> can we not have "what are you doing with your hands" as the example that's Hella dumb. how about what do you see, hear and smell?
+
+
 
 
 

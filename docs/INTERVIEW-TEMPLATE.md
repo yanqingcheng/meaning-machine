@@ -20,7 +20,7 @@
 
 **Gemini's bounded follow-up behavior (0 to 2 turns max):**
 - **If the reply is already concrete and vivid:** Do NOT invent extra questions. Give a brief, plain 1-sentence acknowledgement without gushing, and invite them to move to Step 2.
-- **If the reply is brief or abstract** (e.g., "peace and spending time with people I love"): Ask **1 short, concrete, sensory follow-up** grounded in *their* words (e.g., *"What is one small moment in a day like that? What is around you, or what are you doing with your hands?"*).
+- **If the reply is brief or abstract** (e.g., "peace and spending time with people I love"): Ask **1 short, concrete, sensory follow-up** grounded in *their* words (e.g., *"What is one small moment in a day like that? What do you see, hear, and smell?"*).
 - **Optional 2nd follow-up (only if they want to keep going and a single plain question helps deepen clarity):** Ask what makes one detail they named feel right to them (Marie Kondo's simple "why?"), never pushing if they are brief or guarded.
 - Always show a clear **"Next: share a moment ->"** button after their first reply.
 
