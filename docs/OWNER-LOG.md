@@ -440,6 +440,15 @@ Conventions:
 >
 > wouldn't it be better to do the end to end scaffolding straight away? also `[redacted: private hosting credit note]` so we should use the free Google app hosting probably?
 
+---
+
+## 2027-01-01 - Checkpoint 1: Live End-to-End Walking Skeleton on Real Domain First
+
+`[Editorial: Context - Qing clarified that UX design can happen in a separate thread; her immediate first checkpoint is proving all live providers end-to-end on the secured domain with real storage, keys, spend limits, and telemetry working.]`
+
+> We can work on the UX in a different thread, a different Astra thread. I'm just stressed right now because until I see everything working end to end on the domain that we've secured (with the real backend, with stuff able to be stored, with all the accounts set up and all the keys set up), then I don't have anything. I have no guarantee that the providers we've scoped out and the tools that we set up can be configured for our purposes successfully. My first point/checkpoint is all the live providers wired up with an actual site on the domain we want, with the correct configuration and spend limits on all providers. Probably we plumb the telemetry page first.
+
+
 
 
 
