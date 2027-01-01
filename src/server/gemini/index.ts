@@ -36,7 +36,8 @@ export async function generate(
     config: {
       systemInstruction,
       responseMimeType: json ? "application/json" : "text/plain",
-      maxOutputTokens: json ? 16384 : 180,
+      // The follow-up budget includes thinking tokens before the visible reply.
+      maxOutputTokens: json ? 16384 : 2048,
     },
   });
   if (!key && result.usageMetadata?.totalTokenCount)

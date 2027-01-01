@@ -240,7 +240,13 @@ export default function Contribute() {
                 {shown.map((i) => (
                   <article key={i.slot}>
                     <h3>{w[kind(i)]}</h3>
-                    <p>{(i.text || i.answers[0])?.slice(0, 95)}</p>
+                    {[...i.answers, i.text].map((answer, index) =>
+                      answer ? (
+                        <p className="verbatim" dir="auto" key={index}>
+                          {answer}
+                        </p>
+                      ) : null,
+                    )}
                     <Place
                       kind={kind(i)}
                       lang={lang}
