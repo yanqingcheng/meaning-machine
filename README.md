@@ -30,8 +30,8 @@ This project stands on a small set of philosophical and craft influences that sh
 - **Marie Kondo**, *The Life-Changing Magic of Tidying Up* and the KonMari Method. Specifically visualizing one's ideal lifestyle in concrete, sensory, everyday detail before acting, and *tokimeku* ("spark joy") as a grounded personal touchstone.
 - **David Chapman**, *Meaningness* ([meaningness.com](https://meaningness.com/)). Specifically the inseparability of pattern and nebulosity, frames, fluidity, and holding meaning without collapsing into rigid universal dogma or nihilism.
 - **Earlier projects by Yanqing Cheng** (inspirations for intent and visual craft; all code and assets in this repository are original hackathon work):
-  - *Poems Atlas* ([yanqingcheng/poems-atlas](https://github.com/yanqingcheng/poems-atlas)): global space/time atlas of human feeling, original languages first, honest visual representation of uncertain dates and places.
-  - *Meaning Machine* early sample ([yanqingcheng/meaning-machine-sample](https://github.com/yanqingcheng/meaning-machine-sample)): earlier exploration of personal memory capture, reflection over time, and lessons learned on keeping prompts grounded.
+  - *Poems Atlas*: global space/time atlas of human feeling, original languages first, honest visual representation of uncertain dates and places.
+  - Earlier *Meaning Machine* explorations: personal memory capture, reflection over time, and lessons learned on keeping prompts grounded.
   - *Arcana* ([qingsworkshop.com/tarot](https://qingsworkshop.com/tarot)): the 1970s modernist opaque matte gouache house style informing our bespoke keepsake cards.
 
 ## License

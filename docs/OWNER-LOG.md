@@ -29,8 +29,8 @@ Conventions:
 > The project is inspired by two of my previous projects. Please read both repositories, particularly their intent and design documents, before making product or design decisions.
 >
 > - `[redacted: private earlier Meaning Machine prototype repo]`
-> - https://github.com/yanqingcheng/meaning-machine-sample
-> - https://github.com/yanqingcheng/poems-atlas
+> - `[redacted: private Meaning Machine sample repo]`
+> - `[redacted: private Poems Atlas repo]`
 >
 > The hackathon runs until 10 January 2027. I'd like to start collecting real contributions as early as possible, then progressively build more interesting ways of exploring and interpreting them throughout the hackathon. We're encouraged to share as we go.
 >
