@@ -2,12 +2,12 @@
 import {useEffect,useMemo,useRef,useState} from "react"
 import {geoEqualEarth,geoGraticule10,geoPath} from "d3-geo"
 import {feature,mesh} from "topojson-client"
-import type {Topology} from "topojson-specification"
+import type {Topology,GeometryCollection} from "topojson-specification"
 import world from "world-atlas/countries-110m.json"
 import {locales,type EntryKind,type PublicAtlasPin as Pin,type SiteLocale} from "../domain/model"
 import {languages} from "../domain/words"
 import {api,Header,useLanguage,useTask} from "./client"
-const map=world as unknown as Topology
+const map=world as unknown as Topology<{countries:GeometryCollection<Record<string,unknown>>;land:GeometryCollection<Record<string,unknown>>}>
 const projection=geoEqualEarth().fitExtent([[12,14],[1188,595]],{type:"Sphere"})
 const path=geoPath(projection)
 const land=path(feature(map,map.objects.land))!,lines=path(mesh(map,map.objects.countries,(a,b)=>a!==b))!,grid=path(geoGraticule10())!,globe=path({type:"Sphere"})!
