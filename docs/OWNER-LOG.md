@@ -309,6 +309,15 @@ Conventions:
 
 > no I need people to be able to ok each sprite I think? I don't ever want a person to end up with a piece of art they don't endorse ending up public
 
+---
+
+## 2027-01-01 - Optional BYOK Retries for Card/Sprite Repainting
+
+`[Editorial: Context - Reply to Flow 1 walkthrough. First paint uses the app's Gemini API key; contributors who want to tweak and repaint can optionally supply their own Gemini API key (BYOK), costing the project $0 and avoiding any paywall while waiting on the hackathon Q&A.]`
+
+> could we include a retry (BYOK)? I don't want to leave people stuck while I'm waiting for the payments answer
+
+
 
 
 
