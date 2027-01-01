@@ -386,6 +386,17 @@ Conventions:
 >
 > Also we're shipping at a really good velocity without bloat because I'm going to have tonnes of feature ideas and I want everything executed consistently. I want good bug finding but I don't want to overdo things. I also don't want to add tonnes of craft especially into the public repo, right?
 
+---
+
+## 2027-01-01 - Social Network Extensibility and 2027 New Year Plane Idea
+
+`[Editorial: Context - Qing emphasized designing for genuine social extensibility (such as friends' timelines and shared memories) across the 10-day build window, and introduced a timely extra plane for Jan 1, 2027: people's hopes/intentions/wishes for 2027.]`
+
+> But the point of extensibility is that we could want to add more social features. You might want to see your friends' timelines, memories, for example. I want us to come at this with extensibility in mind so that we don't hit a hard wall at some point if our ambitions grow bigger we have 10 days. 10 days is loads of time we could make a massive social network in 10 days if we hit the resonance exactly right with what people want.
+>
+> Oh one more idea: it's the 1st of January. We could invite people, as an extra thing, to do a New Year's resolution or goal or intention or hope or wish for 2027. I can craft that prompt as well and then that can be an extra plane. That could be a super shareable plane of "This is a globe of people's hopes for the coming year. Happy New Year everyone."
+
+
 
 
 
