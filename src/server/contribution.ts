@@ -1,0 +1,116 @@
+import {z} from "zod"
+import {locales,type Bundle,type Entry,type InterviewTurn,type SiteLocale} from "../domain/model"
+import {grid,honestTime,limits,transition} from "../domain/policy"
+import {anchors} from "../domain/words"
+import {place} from "../domain/places"
+import {config,ensure,load,save,store} from "./store"
+import {random,requireAccount} from "./auth"
+import {track} from "./auth/budget"
+import {draft,follow,subject} from "./gemini"
+import {read} from "./media"
+export const id=z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/)
+const slot=z.enum(["ideal","memory0","memory1","memory2","memory3","wish_2027"])
+export const turnSchema=z.strictObject({slot,text:z.string().min(1).max(3000),lang:z.enum(locales)})
+const kindOf=(s:z.infer<typeof slot>)=>s==="ideal"||s==="wish_2027"?s:"memory"
+const anchor=(s:z.infer<typeof slot>,lang:SiteLocale):InterviewTurn=>({role:"anchor_prompt",text:anchors[lang][kindOf(s)],promptId:s,createdAt:Date.now()})
+export async function ask(uid:string,input:z.infer<typeof turnSchema>){
+ const {slot:s,lang,text}=input,kind=kindOf(s),key=uid+"_"+s
+ const {messages,n,model}=await store.atomic(async tx=>{
+ await requireAccount(tx,uid)
+ const model=(await config(tx)).interviewModel
+ const messages=(await tx.get("turns",key))?.messages??[anchor(s,lang)]
+ const n=messages.filter(m=>m.role==="user").length+1
+ ensure(n<=limits[kind],"Follow-up limit reached",429)
+ messages.push({role:"user",text,createdAt:Date.now()})
+ tx.put("turns",key,{id:key,ownerUid:uid,messages})
+ return {messages,n,model}
+ })
+ const textOut=await follow(kind,n,messages,model)
+ if(textOut)await store.atomic(async tx=>{
+ const row=await tx.get("turns",key)
+ if(row&&row.messages.length===messages.length)tx.put("turns",key,{...row,messages:[...messages,{role:"assistant",text:textOut,createdAt:Date.now()}]})
+ })
+ return {reply:textOut}
+}
+const item=z.strictObject({slot,text:z.string().max(3000),when:z.string().max(80),where:z.string().max(100),photo:id.optional()})
+export const draftSchema=z.strictObject({lang:z.enum(locales),items:z.array(item).min(1).max(6)})
+export async function create(uid:string,{items,lang}:z.infer<typeof draftSchema>,later=false){
+ const n=items.filter(i=>kindOf(i.slot)==="memory").length
+ ensure(new Set(items.map(i=>i.slot)).size===items.length&&n>=1&&(later?items.length===1:items[0].slot==="ideal"),"Include a vision and a memory",400)
+ const cid=random(),now=Date.now(),base={ownerUid:uid,createdAt:now,updatedAt:now},cardId=later?null:random(),sheetId=random()
+ const data=await store.atomic(async tx=>{
+ const u=await requireAccount(tx,uid)
+ ensure(!later||u.stats.entriesCount>0)
+ return Promise.all(items.map(async i=>{
+ const media=i.photo?await tx.get("uploads",i.photo):null
+ ensure(!i.photo||media?.ownerUid===uid&&kindOf(i.slot)==="memory","Invalid attachment",400)
+ const messages=later?[]:(await tx.get("turns",uid+"_"+i.slot))?.messages??[anchor(i.slot,lang)]
+ if(i.text.trim())messages.push({role:"user",text:i.text,createdAt:now})
+ const text=messages.filter(m=>m.role==="user").map(m=>m.text).join("\n\n")
+ ensure(text.trim()||media,"Add words or a photo",400)
+ return {media,messages,text,kind:kindOf(i.slot),when:i.when,where:i.where}
+ }))
+ })
+ const result=later?{scene:"",sprites:[data[0].text.slice(0,400)||"A photograph"],languages:[lang]}:await draft(data.map(({text,kind,when,where})=>({text,kind,when,where})),await Promise.all(data.flatMap(i=>i.media?[read(i.media.r2Key)]:[])))
+ const entries:Entry[]=data.map(({media,messages,text,kind,when,where},i)=>({
+ ...base,id:random(),publicId:random(),visibility:"private",contributionId:later?null:cid,kind,originalLanguage:result.languages[i]==="und"?lang:result.languages[i],rawText:text||null,
+ interviewTranscript:messages,media:media?[media]:[],place:place(kind,where),time:kind==="memory"?honestTime(when):null,
+ sprite:{spriteSheetId:sheetId,cellIndex:i,r2Key:null,draftedPrompt:result.sprites[i],currentPrompt:result.sprites[i],endorsedForPublic:false},
+ sharePhotoPublicly:false,translations:{},personal:{userThreads:[],handleWithCare:false}
+ }))
+ const bundle:Bundle={
+ contribution:{...base,id:cid,revision:"",promptTemplateVersion:"v1",phase:transition("draft",later?"private_saved":"prompts_ready","contributor"),cardEndorsed:false,entryIds:entries.map(e=>e.id),cardId,spriteSheetId:sheetId,sharing:{visibility:"private",shareDisplayName:null,shareKeepsakeCard:false,rightsConsentConfirmed:false},review:{status:"not_submitted"}},
+ entries,card:cardId?{...base,id:cardId,contributionId:cid,status:"prompt_drafted",styleVersion:"cheng-gouache-v1",aspectRatio:"3:4",draftedScenePrompt:result.scene,currentScenePrompt:result.scene,scenePromptEditedByUser:false,selectedVersionIndex:null,versions:[]}:null,
+ sheet:{...base,id:sheetId,contributionId:cid,status:"prompt_drafted",grid:grid(entries.length),fundingSource:later?"byok":"project_free",idempotencyKey:null,sheetR2Key:null,cells:entries.map((e,i)=>({cellIndex:i,entryId:e.id,entryKind:e.kind,draftedPrompt:result.sprites[i],currentPrompt:result.sprites[i],slicedR2Key:null}))}
+ }
+ await store.atomic(async tx=>{
+ const u=await requireAccount(tx,uid)
+ u.stats.entriesCount+=entries.length
+ tx.put("contributors",uid,u);save(tx,bundle)
+ })
+ await track(later?["later"]:["vision","memories","memories:"+n,...(entries.some(e=>e.kind==="wish_2027")?["wish"]:[])])
+ return bundle
+}
+export const editSchema=z.strictObject({id,revision:id,scene:subject.optional(),version:z.number().int().nonnegative().optional(),entries:z.array(z.strictObject({text:z.string().max(9010),where:z.string().max(100),when:z.string().max(80),sprite:subject,language:z.string().regex(/^[a-zA-Z0-9-]{2,35}$/)})).min(1).max(6)})
+export async function edit(uid:string,input:z.infer<typeof editSchema>){
+ return store.atomic(async tx=>{
+ const b=await load(tx,input.id,uid),{contribution:c,entries,card,sheet}=b
+ ensure(sheet&&c.revision===input.revision&&["prompts_ready","art_painted","private_saved"].includes(c.phase)&&entries.length===input.entries.length&&sheet.status!=="generating"&&card?.status!=="generating")
+ const started=!!(sheet.sheetR2Key||card?.versions.length)
+ if(card&&input.scene){
+ card.currentScenePrompt=input.scene;card.scenePromptEditedByUser=input.scene!==card.draftedScenePrompt
+ if(input.version!==undefined){ensure(card.versions[input.version]);card.selectedVersionIndex=input.version}
+ }
+ entries.forEach((e,i)=>{
+ const x=input.entries[i]
+ if(!started){
+ ensure(x.text.trim()||e.media.length,"Missing entry",400)
+ e.rawText=x.text||null;e.place=place(e.kind,x.where);e.time=e.kind==="memory"?honestTime(x.when):null;e.originalLanguage=x.language
+ }
+ e.sprite.currentPrompt=sheet.cells[i].currentPrompt=x.sprite
+ })
+ save(tx,b);return b
+ })
+}
+export const submitSchema=z.strictObject({id,revision:id,public:z.boolean(),rights:z.boolean(),name:z.string().trim().max(50),sprites:z.array(id).max(6),photos:z.array(id).max(4),cardOK:z.boolean(),includeCard:z.boolean()})
+export async function submit(uid:string,input:z.infer<typeof submitSchema>){
+ const b=await store.atomic(async tx=>{
+ await requireAccount(tx,uid)
+ const b=await load(tx,input.id,uid),{contribution:c,entries,card,sheet}=b
+ ensure(c.revision===input.revision&&sheet?.status==="ready"&&(!card||card.status==="ready"),"Review the latest artwork first")
+ ensure(!input.public||input.rights&&(!input.includeCard||card&&input.cardOK),"Confirm rights and artwork",400)
+ for(const e of entries){
+ e.sprite.endorsedForPublic=input.public&&!!e.sprite.r2Key&&input.sprites.includes(e.id)
+ e.visibility=e.sprite.endorsedForPublic?"public":"private"
+ e.sharePhotoPublicly=e.sprite.endorsedForPublic&&!!e.media.length&&input.photos.includes(e.id)
+ }
+ ensure(!input.public||entries.some(e=>e.sprite.endorsedForPublic),"Choose at least one sprite",400)
+ c.cardEndorsed=!!card&&input.public&&input.cardOK
+ c.sharing={visibility:input.public?"public":"private",shareDisplayName:input.name||null,shareKeepsakeCard:c.cardEndorsed&&input.includeCard,rightsConsentConfirmed:input.rights}
+ c.phase=transition(c.phase,input.public?"pending_screening":"private_saved","contributor")
+ c.review=input.public?{status:"pending_screening",submittedAt:Date.now()}:{status:"not_submitted"}
+ save(tx,b);return b
+ })
+ await track([input.public?"submitted":"private",...(input.public?["endorsed"]:[])])
+ return b
+}
