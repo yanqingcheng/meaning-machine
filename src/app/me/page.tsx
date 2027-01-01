@@ -105,7 +105,7 @@ export default function Me() {
                   onClick={() =>
                     run(async () => {
                       const { token } = await api<{ token: string }>("me/recovery", {});
-                      const url = location.origin + "/me/recover/" + token;
+                      const url = location.origin + "/me/recover/link#" + token;
                       show(url);
                       await navigator.clipboard?.writeText(url);
                     })

@@ -38,7 +38,8 @@ export default function Privacy() {
         <h2>Your choices</h2>
         <p>
           We keep your collection until you delete it. From <a href="/me">your page</a> you can withdraw
-          a submission, download your records or permanently delete your account. Others may retain
+          a submission, download your records or permanently delete your account. Private disaster recovery backups expire after seven days,
+          plus the time storage providers take to finish deletion. Others may retain
           copies of previously public content. Use “Report / request removal” on a pin to contact the
           reviewer. Leave out private details in your report.
         </p>

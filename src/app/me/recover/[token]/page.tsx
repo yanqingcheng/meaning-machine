@@ -9,8 +9,10 @@ export default function Recover() {
   useEffect(() => {
     if (!started.current) {
       started.current = true;
+      // Legacy links put the credential in the path. New ones keep it out of HTTP logs.
+      const credential = token === "link" ? location.hash.slice(1) : token;
       history.replaceState(null, "", "/me");
-      void run(() => restore(token));
+      void run(() => restore(credential));
     }
   }, [token]);
   return (

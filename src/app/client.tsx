@@ -41,8 +41,15 @@ async function firebase() {
 export async function google(link: boolean) {
   const { auth, sdk } = await firebase();
   const provider = new sdk.GoogleAuthProvider();
-  if (link && auth.currentUser) await sdk.linkWithPopup(auth.currentUser, provider);
-  else await sdk.signInWithPopup(auth, provider);
+  if (link && auth.currentUser) {
+    try {
+      await sdk.linkWithPopup(auth.currentUser, provider);
+    } catch (error) {
+      if ((error as { code?: string })?.code === "auth/credential-already-in-use")
+        throw new Error("That Google account is already in use. Keep your private return link to access this collection.");
+      throw error;
+    }
+  } else await sdk.signInWithPopup(auth, provider);
   await auth.currentUser?.getIdToken(true);
 }
 export async function reset() {
