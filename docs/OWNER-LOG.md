@@ -287,6 +287,17 @@ Conventions:
 
 > I've asked the Q&A about paygating retries - for now let's not build in retries, what you see is what you get
 
+---
+
+## 2027-01-01 - Extensibility to Multiple Memories and Sprite Sheet Map Pins Idea
+
+`[Editorial: Context - Qing confirmed the data model must stay extensible to many memories over time, and floated generating two visual artifacts per contributor: a unified personal card plus a sprite sheet of separate sprites (for ideal and memories) usable as atlas map pins.]`
+
+> are we just doing one more memory to start with? I need the architecture to be extensible towards adding more.
+>
+> hmm, let's think about v1 of the meaning atlas too - I don't think cards go well onto an atlas. maybe you get two things - a personal card that incorporates all elements, and a little sprite sheet of sprites that represent your ideal and your memories separately, that then can be used as map pins?
+
+
 
 
 
