@@ -17,11 +17,11 @@
 
 ## Open only what your task touches
 
-- Product intent, settled decisions vs. open ideas: [INTENT.md](INTENT.md)
-- Anchor prompts, anti-AI voice rules, and contribution flow: [docs/INTERVIEW-TEMPLATE.md](docs/INTERVIEW-TEMPLATE.md)
-- Schema, 3 planes, sharing controls, and `src/server/store/` contract: [docs/DATA-MODEL.md](docs/DATA-MODEL.md)
-- System boundaries, invariants, security, telemetry, and live vs. async split: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- Verifying or logging what Qing actually said (append-only; never rewrite earlier entries): [docs/OWNER-LOG.md](docs/OWNER-LOG.md)
+- If you are about to make a product, scope, or priority decision, read [INTENT.md](INTENT.md).
+- If you are about to touch the interview, prompts, voice rules, or contribution flow, read [docs/INTERVIEW-TEMPLATE.md](docs/INTERVIEW-TEMPLATE.md).
+- If you are about to touch schemas, planes, sharing controls, or `src/server/store/`, read [docs/DATA-MODEL.md](docs/DATA-MODEL.md).
+- If you are about to touch API routes, auth, security, telemetry, R2/Firestore, or async workers, read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- If you are about to check or record what Qing actually decided, read [docs/OWNER-LOG.md](docs/OWNER-LOG.md) (append-only; never rewrite earlier entries).
 
 ## Architecture tripwires (flag to Qing before coding)
 

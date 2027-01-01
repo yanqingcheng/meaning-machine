@@ -418,6 +418,19 @@ Conventions:
 >
 > let's make sure our different dimensions of priorities are clear
 
+---
+
+## 2027-01-01 - AGENTS.md Trigger Style and Inclusive Top-of-README Framing
+
+`[Editorial: Context - Qing guided AGENTS.md progressive-disclosure triggers ("if you are about to X, read Y") and refined the opening framing for README.md and INTENT.md, removing the "rather than" contrast so both concrete mundane detail and grand sweeping narratives are explicitly welcomed.]`
+
+> yeah good context setup is like, clear :if you are about to x, read y
+>
+> Meaning Machine asks the hackathon's prompt ("What does the future you want look like?") to people all over the world, grounded in concrete everyday detail rather than abstract slogans.
+>
+> this is pretty good btw, deserves to be at the top of the readme. I don't think a rather than works though - make it more... We ground our asks in personal meaning: whether it's concrete, mundane detail or grand sweeping narratives, all perspectives are welcome.
+
+
 
 
 

@@ -16,12 +16,12 @@ For priority tie-breaker order and architecture tripwires, see [AGENTS.md](AGENT
 > "The goal of the practice is to have a good life, in the most broad and ordinary sense, on your terms, in your words, in your frame, or in no frame."
 > Mark Lippmann, *Meditation from Cold Start to Complete Mastery* (`meditationbook.page`)
 
-Meaning Machine asks the hackathon's prompt (*"What does the future you want look like?"*) to people all over the world, grounded in concrete everyday detail rather than abstract slogans.
+Meaning Machine asks the hackathon's prompt (*"What does the future you want look like?"*) to people all over the world. We ground our asks in personal meaning: whether it's concrete, mundane detail or grand, sweeping narratives, all perspectives are welcome.
 
 From Qing's kickoff ([docs/OWNER-LOG.md](docs/OWNER-LOG.md), 2027-01-01):
 
 - **Stay human, individual, and self-aligned.** At a moment when LLMs blur perspectives into one homogenized average and social algorithms pull attention with the current, Meaning Machine defends each person's right to their own good life, goodness, salience, and meaning, in their own frame.
-- **Concrete, ordinary detail over grand abstractions.** Inspired by Mark Lippmann's *"normal ideal day"*, Marie Kondo's everyday concrete visualization, and David Chapman's *Meaningness* ("meaning is a quality, not a thing").
+- **Grounded in personal meaning across every register.** Inspired by Mark Lippmann's *"normal ideal day"*, Marie Kondo's everyday concrete visualization, and David Chapman's *Meaningness* ("meaning is a quality, not a thing"): whether small, mundane rituals or grand, sweeping narratives, every perspective is welcome.
 - **Resonance AND difference, never one blurred consensus.** People see diversity, uniqueness, and idiosyncrasy across the world while meaningfully privileging their own perspective.
 - **Awe-inspiring collective feeling, honest about uncertainty.** Carried from *Poems Atlas*: *"make it awe inspiring and magnificent. I want people to feel the collective history of human feeling."* Original languages stay primary, and approximate times or places stay visibly honest.
 

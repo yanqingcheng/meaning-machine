@@ -1,8 +1,10 @@
 # Meaning Machine
 
-A global, participatory atlas of the good life, and a personal archive for meaningful moments, built for **Build the future with the Gemini API (New Year Virtual Hackathon)** hosted by Google DeepMind and Cerebral Valley (Dec 31, 2026 to Jan 10, 2027).
+Meaning Machine asks the hackathon's prompt (*"What does the future you want look like?"*) to people all over the world. We ground our asks in personal meaning: whether it's concrete, mundane detail or grand, sweeping narratives, all perspectives are welcome.
 
-People from around the world are invited to share concrete, everyday things in their own language across three planes:
+A global, participatory atlas of the good life and a personal archive for meaningful moments, built for **Build the future with the Gemini API (New Year Virtual Hackathon)** hosted by Google DeepMind and Cerebral Valley (Dec 31, 2026 to Jan 10, 2027).
+
+People from around the world are invited to share in their own language across three planes:
 1. **Ideal Life:** What a normal day in a good life looks like to them, in their own words and from their own perspective.
 2. **Memories:** One to four real moments from their own life (stories, photographs, or both) across time and place.
 3. **2027:** An optional intention, goal, or hope for the coming year.
