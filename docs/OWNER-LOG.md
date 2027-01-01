@@ -376,6 +376,17 @@ Conventions:
 >
 > Making sure that, with the telemetry, I'm in control: I always understand what the uptake is, where it's spread, what's working well, what's working badly, and where people are bouncing off. Also feeling in control of my spending, my budgets, projections, and graphs of when various free budgets are going to run out and things like that
 
+---
+
+## 2027-01-01 - Maintainability, Agent Alignment, Velocity, and Zero Public-Repo Cruft
+
+`[Editorial: Context - Qing raised maintainability and workflow hygiene: keeping her core intent intact as the repo grows and new agents join, shipping fast without bloat, good bug finding without overdoing process, and avoiding cruft in the public repo. ("tonnes of craft" interpreted charitably as dictation for "tonnes of cruft".)]`
+
+> Maintainability: How are we going to make sure that all of the things that I really care about (that I'm talking to you about here) don't get lost as the project gets bigger? That any agent coming on to work on this project understands what they're supposed to be doing. We don't have stupid mistakes. We don't have agents misinterpreting stuff.
+>
+> Also we're shipping at a really good velocity without bloat because I'm going to have tonnes of feature ideas and I want everything executed consistently. I want good bug finding but I don't want to overdo things. I also don't want to add tonnes of craft especially into the public repo, right?
+
+
 
 
 
