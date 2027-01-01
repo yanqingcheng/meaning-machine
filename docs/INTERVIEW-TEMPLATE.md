@@ -1,6 +1,6 @@
 # Interview Template (Locked v1)
 
-`[Status: Locked v1 by Qing (docs/OWNER-LOG.md, 2027-01-01). Both anchor prompts, systemic anti-frame-imposing rule, editable scene prompt preview, and retry support are pinned.]`
+`[Status: Locked v1 by Qing (docs/OWNER-LOG.md, 2027-01-01). Both anchor prompts, systemic anti-frame-imposing rule, editable scene prompt preview before painting, and single-paint v1 (no user retries) are pinned.]`
 
 ## Design Goals
 
@@ -58,9 +58,9 @@ Keep this out of the chat flow so it feels crisp and obviously optional:
    - **Attribution:** Anonymous (default) or optional public display name / initials.
    - **Photo visibility** (when a photo is uploaded): Separate opt-in toggle to include the original photo on the public atlas (off by default, so personal/family photos stay private while the story and gouache card appear publicly).
    - **Gentle PII check:** If Gemini's pre-screen spots full names of real people, street addresses, or contact details on a public submission, surface a calm one-line heads-up before confirming.
-4. **Keepsake Card Generation & Limited Retries:**
-   - Paint 1 bespoke matte gouache card via Nano Banana 3, extract its deterministic colour palette, and open their **Personal Meaning Machine page** right away.
-   - **Retries (1 to 2 max for genuinely engaged contributors):** If the painting did not capture the moment right, contributors who gave a substantive reflection can tweak the Scene Description and repaint (up to 1 retry for guests, up to 2 retries for signed-in / seriously engaged contributors, subject to the global daily budget cap), then pick which painted version they want to keep.
+4. **Keepsake Card Generation (Single Paint for v1):**
+   - Paint 1 bespoke matte gouache card via Nano Banana 3 from the confirmed Scene Description, extract its deterministic colour palette, and open their **Personal Meaning Machine page** right away.
+   - What you see is what you get for v1 (no user-triggered regeneration retries; only transient server/API failures where no card was produced can be retried cleanly).
 
 ---
 

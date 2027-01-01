@@ -59,10 +59,10 @@ flowchart LR
 - **Browser Views (strictly separate):**
   - **Public Atlas (`/atlas`):** Read-only static/CDN client. Never requires login and never queries Firestore directly.
   - **Contribution Flow (`/contribute`):** Runs the 4-step interview, photo upload, editable scene/interpretation preview, privacy toggles, and card generation.
-  - **Personal Meaning Machine (`/me` and `/me/recover/[token]`):** Authenticated (anonymous UID or Google-linked) view showing the contributor's vision, memories, card versions, dynamic card-derived palette, add-memory form, and unpublish/delete controls.
+  - **Personal Meaning Machine (`/me` and `/me/recover/[token]`):** Authenticated (anonymous UID or Google-linked) view showing the contributor's vision, memories, keepsake card, dynamic card-derived palette, add-memory form, and unpublish/delete controls.
   - **Owner Review Queue (`/admin/review`):** Phone-friendly approval surface gated strictly to Qing's Firebase UID/email allowlist.
 - **Auth, Turnstile & Quota Gateway (`src/server/gateway/`):** Verifies Firebase ID token (or recovery token exchange), validates Cloudflare Turnstile tokens on cost-bearing actions, enforces live `config/runtime` launch mode and atomic daily spend/rate caps. Contains zero domain prose or prompt logic.
-- **Pure Domain Core (`src/domain/`):** Framework-free TypeScript functions tested in milliseconds without network calls: state machine transitions, interview turn caps, locked house-style prompt composition, honest time/place normalization, retry eligibility rules, deterministic OKLCH pixel palette extraction with WCAG AA contrast checking.
+- **Pure Domain Core (`src/domain/`):** Framework-free TypeScript functions tested in milliseconds without network calls: state machine transitions, interview turn caps, locked house-style prompt composition, honest time/place normalization, deterministic OKLCH pixel palette extraction with WCAG AA contrast checking.
 - **Stores (Custody only):**
   - **Firestore:** Single source of truth for `contributors`, `visions`, `memories`, `cards`, `public_entries`, `interpretations`, `config/runtime`, and `usage_daily/{YYYY-MM-DD}`.
   - **Cloudflare R2:** Two logical prefixes/buckets with separate access policies: private prefix (signed short-lived URLs only, strictly for owner-only photos) and public CDN prefix (approved cards, explicitly consented + approved photos, and compiled `atlas/v1/snapshot.json`).
@@ -77,7 +77,7 @@ flowchart LR
 3. **INV-3 (EXIF Stripping & Coarse Geography):** Every uploaded photo is decoded, resized (max 2048 px), re-encoded without metadata (EXIF/GPS/XMP stripped), and verified before saving to private R2. Public entries never expose fine-grained coordinates or street addresses; only coarsened centroids (`city` / `region` / `country`) with explicit `precisionKm`.
 4. **INV-4 (Sacred Raw Material):** AI models never overwrite `rawStatement`, `storyText`, or `interviewTranscript`. Any machine-generated English sense or scene description is stored separately and labelled by origin (`ai_drafted` vs. `user_edited`).
 5. **INV-5 (Locked House Style):** Contributors edit only `currentScenePrompt` (plain-language scene description, max 800 chars, screened before painting). Cheng's 1970s matte gouache house-style directive is appended server-side inside the prompt assembler and cannot be overridden.
-6. **INV-6 (Bounded Spend & Idempotent Painting):** Every interview session enforces hard turn/length limits server-side. Every Nano Banana request requires a client-generated `idempotencyKey`, checks per-card `maxAttempts`, and atomically increments `usage_daily/{YYYY-MM-DD}` in a Firestore transaction *before* calling Nano Banana. If daily budget is exhausted, the card transitions to `'queued_budget'` cleanly instead of spending over cap.
+6. **INV-6 (Bounded Spend & Idempotent Single-Paint):** Every interview session enforces hard turn/length limits server-side. Every Nano Banana request requires a client-generated `idempotencyKey`, verifies the card is not already `'ready'` or `'generating'` (single-paint v1; no user retries once painted), and atomically increments `usage_daily/{YYYY-MM-DD}` in a Firestore transaction *before* calling Nano Banana. If daily budget is exhausted, the card transitions to `'queued_budget'` cleanly instead of spending over cap.
 7. **INV-7 (Immediate Unpublish & Delete Propagation):** If a contributor unpublishes or deletes an entry from `/me`, the server atomically deletes its `public_entries/{id}` doc, deletes any public photo copy in R2, and triggers an immediate `atlas-snapshot.json` rebuild.
 8. **INV-8 (Runtime Gemini Compliance):** Interview turns, scene-prompt drafting, safety/PII screening, multimodal embeddings, and Nano Banana card painting all execute against the live Gemini API at runtime.
 
@@ -102,22 +102,18 @@ flowchart LR
 
 *Every non-terminal state has an explicit exit; no user action can jump directly to `approved`.*
 
-### 3.2 Keepsake Card Painting & Retry Lifecycle
+### 3.2 Keepsake Card Painting Lifecycle (Single-Paint v1)
 
 | Current State | Event | Guard | Next State | Failure / Timeout Handling |
 | --- | --- | --- | --- | --- |
-| `prompt_drafted` | User edits & clicks **Paint Card** | Safety screen passes on `currentScenePrompt`; `attempts < maxAttempts`; daily budget available | `generating` | If budget cap hit -> `queued_budget` (user sees clear calm message; personal page still works without card!) |
-| `generating` | Nano Banana 3 returns PNG | Valid image bytes | `ready` | Upload card + WebP thumb to R2; extract deterministic 5-colour OKLCH palette; set `selectedVersionIndex` |
-| `generating` | API error / 503 | Attempt failed cleanly | `failed` | Refund daily budget counter atomically; do NOT consume user's retry allowance; allow clean Retry button |
+| `prompt_drafted` | User edits & clicks **Paint Card** | Safety screen passes on `currentScenePrompt`; daily budget available | `generating` | If budget cap hit -> `queued_budget` (user sees clear calm message; personal page still works without card) |
+| `generating` | Nano Banana 3 returns PNG | Valid image bytes | `ready` | Upload card + WebP thumb to R2; extract deterministic 5-colour OKLCH palette; terminal for v1 (what you see is what you get) |
+| `generating` | API error / 503 | Attempt failed cleanly | `failed` | Refund daily budget counter atomically; user may re-attempt only because no card was produced |
 | `generating` | Request timeout (>45s) | Outcome unknown | `failed` (marked `outcome_unknown`) | Same `idempotencyKey` prevents duplicate paint if background write completes late |
-| `ready` | User edits `currentScenePrompt` & clicks **Repaint** | `attempts < maxAttempts` (engagement check + daily budget) | `generating` | Appends new `CardVersion`; previous painted versions remain selectable! |
-| `ready` | User picks an earlier painted version | Valid index in `versions[]` | `ready` | Updates `selectedVersionIndex` (and updates `public_entries` + snapshot if already approved) |
+| `failed` | User clicks **Try Again** | Still no painted card produced; daily budget available | `generating` | Uses fresh `idempotencyKey` after confirming prior attempt did not produce an image |
 | `queued_budget` | Daily budget resets or admin drains queue (optional Batch API at 50% cost) | Budget available | `generating` -> `ready` | Personal page displays card as soon as ready |
 
-### Retry Eligibility Rule (Simple, Transparent, Anti-Abuse)
-- **Standard valid contribution (guest or signed-in):** `maxAttempts = 2` (1 initial paint + 1 retry if the art missed the mark).
-- **Seriously engaged contribution:** `maxAttempts = 3` (1 initial paint + 2 retries) when the contributor has written a substantive reflection (e.g., combined vision + memory >= 250 characters across non-repetitive text, passed clean safety/spam screen) AND either signed in with Google or holds a valid invite code.
-- Because the contributor inspects and edits `currentScenePrompt` *before* Attempt 1, most people will nail the card on Attempt 1!
+*Because contributors inspect and edit `currentScenePrompt` before painting, misunderstandings are caught at $0 before Nano Banana is called. No regeneration retries are built into v1; if retries are ever added later, `cards/{cardId}` can append a `versions[]` array without migrating existing docs.*
 
 ---
 
@@ -130,9 +126,9 @@ flowchart LR
 | `POST /api/interview/turn` | Authenticated owner | Runs 1 bounded Gemini interview turn (`gemini-helium` or `gemini-4-neon`) in contributor's language following [docs/INTERVIEW-TEMPLATE.md](docs/INTERVIEW-TEMPLATE.md) | Turnstile token; max 6 turns/session; max 3,000 chars/turn; daily interview cap |
 | `POST /api/media/upload` | Authenticated owner | Accepts 1 photo (<= 8 MB, JPEG/PNG/WebP/HEIC), strips EXIF/GPS server-side via `sharp`, resizes <= 2048 px, writes to private R2 | Per-UID upload quota; MIME + magic-byte validation |
 | `POST /api/contributions/draft-review` | Authenticated owner | Persists raw `vision` + `memory`; runs 1 structured Gemini call to draft `scenePrompt`, extract honest `HonestTime`/`HonestPlace`, draft `plainEnglishSense` (if non-English), and run `autoScreen` (safety + PII warnings) | Strict JSON schema output; never mutates raw text |
-| `POST /api/cards/paint` | Authenticated owner | Validates edited `currentScenePrompt`, appends locked Cheng house-style block server-side, paints via `gemini-nano-banana-3` (1K), extracts deterministic OKLCH palette, uploads to R2 | `idempotencyKey`; `maxAttempts`; hashed-IP + UID daily cap; atomic `usage_daily` transaction |
+| `POST /api/cards/paint` | Authenticated owner | Validates edited `currentScenePrompt`, appends locked Cheng house-style block server-side, paints via `gemini-nano-banana-3` (1K), extracts deterministic OKLCH palette, uploads to R2 | `idempotencyKey`; single-paint guard (`status !== 'ready'`); hashed-IP + UID daily cap; atomic `usage_daily` transaction |
 | `POST /api/contributions/[id]/submit` | Authenticated owner | Saves final user edits to words/time/place/English sense, sets privacy & `sharePhoto`, submits to `pending_review` if `public` | PII warning acknowledgement required if flagged |
-| `PATCH /api/contributions/[id]/visibility` | Authenticated owner | Switches public <-> private, updates selected card version, or deletes entry (enforces INV-7 immediate unpublish) | Strictly checks `ownerUid === auth.uid` |
+| `PATCH /api/contributions/[id]/visibility` | Authenticated owner | Switches public <-> private or deletes entry (enforces INV-7 immediate unpublish) | Strictly checks `ownerUid === auth.uid` |
 | `GET /api/me` | Authenticated owner | Loads contributor's private visions, memories, cards, and signed private photo URLs | Strictly scoped to `auth.uid` |
 | `GET /api/admin/queue` | Qing (Admin UID allowlist) | Lists `pending_review` & `held` entries with `autoScreen` badges, verbatim words, English sense, card preview, and private photo preview (if `sharePhoto` requested) | Server verifies UID + email against env allowlist |
 | `POST /api/admin/review/[id]` | Qing (Admin UID allowlist) | Executes `approve` / `hold` / `reject` / `unpublish`; on `approve`, writes `public_entries`, computes `gemini-embedding-2` vector in `interpretations`, and atomically rebuilds `atlas/v1/snapshot.json` on R2 | Atomic publish; rollback-safe |
@@ -146,7 +142,7 @@ flowchart LR
 - **Anonymous return path:** Contributors who stay anonymous get a clearly explained **"Save your private return link"** button (`/me/recover/[token]`) stored as a salted SHA-256 hash on `contributors/{uid}`. Opening that link on another browser verifies the token and signs them into a fresh session bound to that UID (via Firebase Admin custom token).
 - **Live Launch-Mode Control (`config/runtime` in Firestore, zero-redeploy toggle):**
   - `invite_only`: Requires a short shared friends-and-family passphrase/link param (`?invite=...`) to start an interview (ideal for the very first quiet population pass if desired).
-  - `open_guest` **(Recommended for public launch & hackathon judging):** Open to anyone with invisible Cloudflare Turnstile + hashed-IP/UID limit (1 contribution / 2 card paints per guest per 24h) + global daily spend cap.
+  - `open_guest` **(Recommended for public launch & hackathon judging):** Open to anyone with invisible Cloudflare Turnstile + hashed-IP/UID limit (1 contribution / 1 card paint per guest per 24h) + global daily spend cap.
   - `google_required_for_card`: Emergency switch if a bot wave hits Turnstile; interviews and text remain open to guests, while Nano Banana card painting requires one-click Google Sign-In (public attribution still stays Anonymous).
 
 ---
@@ -195,15 +191,14 @@ Before calling `gemini-nano-banana-3` (`aspect_ratio: "9:16"` cropped determinis
 | Interview (4 short turns) | `gemini-helium` / `gemini-4-neon` | $0.005 / $0.010 |
 | Scene prompt + time/place + English sense + safety/PII screen (1 structured call) | `gemini-helium` | ~$0.003 |
 | Multimodal embedding (on approve) | `gemini-embedding-2` | ~$0.0005 |
-| Keepsake card Attempt 1 (1K) | `gemini-nano-banana-3` | ~$0.0336 |
-| **Total (1st card, no retry)** | | **~$0.042 (Helium) to ~$0.048 (Neon)** |
-| Optional Retry (per retry, 1K) | `gemini-nano-banana-3` | +$0.0336 |
+| Keepsake card (1K, single paint) | `gemini-nano-banana-3` | ~$0.0336 |
+| **Total per full contribution** | | **~$0.042 (Helium) to ~$0.048 (Neon)** |
 | Atlas browsing (100,000 visitors) | R2 CDN static JSON + WebP | **$0.00** |
 
 ### Budget Scenarios & Circuit Breakers
-- **100 contributions (friends & family + early wave, assuming 25% retry rate):** **~$5.30**
-- **500 contributions:** **~$26.50**
-- **1,000 contributions:** **~$53.00**
+- **100 contributions (friends & family + early wave):** **~$4.50**
+- **500 contributions:** **~$22.50**
+- **1,000 contributions:** **~$45.00**
 - **Hard Spend Protection:** `config/runtime.dailyCardBudget` (e.g. default `150` cards/day = ~$5/day during early testing, adjustable live in Firestore!). If hit, browsing and interviews stay 100% live and cards queue gracefully (`queued_budget`, drainable via Nano Banana Batch API at 50% discount = $0.017/card if desired!).
 
 ### Ko-fi Link & Hackathon Rules

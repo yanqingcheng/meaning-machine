@@ -1,6 +1,6 @@
 # Data Model & Sharing Format (Locked v1)
 
-`[Status: Locked v1 by Qing (docs/OWNER-LOG.md, 2027-01-01). Includes editable card scene prompt, bounded retry versions, combined public-atlas sharing toggle with separate photo opt-in, and anonymous bookmark recovery.]`
+`[Status: Locked v1 by Qing (docs/OWNER-LOG.md, 2027-01-01). Includes editable card scene prompt before painting, single-paint v1 (no user retries), combined public-atlas sharing toggle with separate photo opt-in, and anonymous bookmark recovery.]`
 
 ## Design Principles
 
@@ -178,8 +178,8 @@ interface ReviewState {
 }
 ```
 
-### 5. `cards/{cardId}` (Generated Keepsake Cards, Editable Scene Prompt, Retries & Palette)
-Separated from raw `visions` and `memories` so cards can be previewed, edited, retried (up to `maxAttempts`), or rendered for additional memories without altering raw records.
+### 5. `cards/{cardId}` (Generated Keepsake Cards, Editable Scene Prompt & Palette)
+Separated from raw `visions` and `memories` so cards can be previewed and edited before painting, or painted for additional memories later, without altering raw records. Single-paint for v1 (no user retries; optional version history can be added cleanly later if ever needed).
 
 ```ts
 interface KeepsakeCard {
@@ -200,21 +200,12 @@ interface KeepsakeCard {
   currentScenePrompt: string;          // User-confirmed or edited scene description
   scenePromptEditedByUser: boolean;
 
-  // Bounded retry accounting (e.g. maxAttempts = 2 for standard, 3 for seriously engaged)
-  maxAttempts: number;
-  selectedVersionIndex: number | null; // Which painted attempt is active on personal page & atlas
-  versions: CardVersion[];
-}
-
-interface CardVersion {
-  attemptNumber: number;               // 1-indexed
-  idempotencyKey: string;              // Prevents double-billing on double-click/network retry
-  scenePromptUsed: string;             // Exact user-approved scene prompt for this attempt
-  modelId: string;                     // e.g. 'gemini-nano-banana-3'
-  status: 'generating' | 'ready' | 'failed';
-  createdAt: Timestamp;
+  // Single-paint output (idempotencyKey prevents double-billing on double-click)
+  idempotencyKey: string | null;
+  modelId: string | null;              // e.g. 'gemini-nano-banana-3'
   r2Key: string | null;                // Full card image on Cloudflare R2
   thumbR2Key: string | null;           // WebP/JPEG thumbnail for fast atlas rendering
+
   // Extracted deterministically from card pixels in code ($0 LLM cost!)
   palette?: CardPalette;
 }
@@ -306,4 +297,4 @@ interface Interpretation {
 1. **First card granularity:** Initial submission paints 1 keepsake card for the **pair** (`targetType: 'contribution_pair'`), while additional memories added later can optionally request their own card.
 2. **Sharing toggle:** One combined "Submit this contribution to the public atlas" toggle for the pair, plus a separate opt-in toggle for any uploaded photo (default off).
 3. **Anonymous return path:** Guest/anonymous contributors receive a private secret bookmark link (`recoveryTokenHash` stored hashed on `contributors/{uid}`) plus an optional "Sign in with Google to save across devices" button.
-4. **Editable art prompt & retries:** Contributors review and edit `currentScenePrompt` (and any plain-English sense / time / place extraction) *before* Nano Banana is invoked, and seriously engaged contributors can retry up to 1 to 2 times (`versions[]`, `maxAttempts`).
+4. **Editable art prompt, single-paint v1:** Contributors review and edit `currentScenePrompt` (and any plain-English sense / time / place extraction) *before* Nano Banana is invoked. Once painted, what you see is what you get for v1 (no user-triggered retries).

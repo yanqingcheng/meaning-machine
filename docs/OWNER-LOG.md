@@ -279,6 +279,15 @@ Conventions:
 
 > yeah. Just thinking about what happens if the art or the interpretation isn't right - I think we should let people view and edit the prompt before showing it to them. I also think we should maybe allow one or two retries? for people who have really seriously engaged. idk if the hackathon rules have anytjkng against including a Kofi link, I'm just worried about running out of api credits
 
+---
+
+## 2027-01-01 - No Card Retries for Now (Pending Hackathon Q&A on Paygating Retries)
+
+`[Editorial: Context - Supersedes the earlier tentative thought about allowing 1 to 2 card retries. Contributors still view and edit the scene prompt before painting; once painted, what you see is what you get for v1.]`
+
+> I've asked the Q&A about paygating retries - for now let's not build in retries, what you see is what you get
+
+
 
 
 
