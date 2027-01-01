@@ -396,6 +396,17 @@ Conventions:
 >
 > Oh one more idea: it's the 1st of January. We could invite people, as an extra thing, to do a New Year's resolution or goal or intention or hope or wish for 2027. I can craft that prompt as well and then that can be an extra plane. That could be a super shareable plane of "This is a globe of people's hopes for the coming year. Happy New Year everyone."
 
+---
+
+## 2027-01-01 - Up to 4 Memories on Sprite Sheet and 2027 Anchor Prompt
+
+`[Editorial: Context - Qing confirmed up to 4 memories up front (1 ideal + 1 optional 2027 intention + up to 4 memories = 6 sprites on a single 3x2 1K sheet) and wrote Anchor Prompt 3 for the 2027 plane.]`
+
+> well might as well allow up to 4 memories then?
+>
+> "Share an intention or vision you have for 2027: a new year's resolution, a goal or just a hope for the world. Be as concrete and everyday or as grand and idealistic as you wish."
+
+
 
 
 
