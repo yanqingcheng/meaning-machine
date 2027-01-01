@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:standalone": "next build && cp -r .next/static .next/standalone/.next/static",
     "start": "next start",
+    "start:standalone": "HOSTNAME=0.0.0.0 node .next/standalone/server.js",
     "check": "tsc --noEmit && vitest run && node scripts/check-hygiene.mjs",
     "worker": "node --import tsx scripts/worker/process-queue.mjs"
   },
