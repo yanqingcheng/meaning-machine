@@ -1,0 +1,59 @@
+runConfig:
+  maxInstances: 4
+  memoryMiB: 1024
+  concurrency: 12
+env:
+  - variable: STORAGE_MODE
+    value: firestore
+    availability: [RUNTIME]
+  - variable: GEMINI_MODE
+    value: live
+    availability: [RUNTIME]
+  - variable: GEMINI_API_KEY
+    secret: GEMINI_API_KEY
+    availability: [RUNTIME]
+  - variable: FIREBASE_PROJECT_ID
+    secret: FIREBASE_PROJECT_ID
+    availability: [RUNTIME]
+  - variable: FIREBASE_WEB_API_KEY
+    secret: FIREBASE_WEB_API_KEY
+    availability: [RUNTIME]
+  - variable: ADMIN_UID
+    secret: ADMIN_UID
+    availability: [RUNTIME]
+  - variable: TOKEN_SECRET
+    secret: TOKEN_SECRET
+    availability: [RUNTIME]
+  - variable: APP_HOSTNAMES
+    secret: APP_HOSTNAMES
+    availability: [RUNTIME]
+  - variable: TURNSTILE_SITE_KEY
+    secret: TURNSTILE_SITE_KEY
+    availability: [RUNTIME]
+  - variable: TURNSTILE_SECRET
+    secret: TURNSTILE_SECRET
+    availability: [RUNTIME]
+  - variable: REVIEW_WEBHOOK_URL
+    secret: REVIEW_WEBHOOK_URL
+    availability: [RUNTIME]
+  - variable: REVIEW_WEBHOOK_SECRET
+    secret: REVIEW_WEBHOOK_SECRET
+    availability: [RUNTIME]
+  - variable: R2_ENDPOINT
+    secret: R2_ENDPOINT
+    availability: [RUNTIME]
+  - variable: R2_ACCESS_KEY_ID
+    secret: R2_ACCESS_KEY_ID
+    availability: [RUNTIME]
+  - variable: R2_SECRET_ACCESS_KEY
+    secret: R2_SECRET_ACCESS_KEY
+    availability: [RUNTIME]
+  - variable: R2_PRIVATE_BUCKET
+    secret: R2_PRIVATE_BUCKET
+    availability: [RUNTIME]
+  - variable: R2_PUBLIC_BUCKET
+    secret: R2_PUBLIC_BUCKET
+    availability: [RUNTIME]
+  - variable: R2_PUBLIC_URL
+    secret: R2_PUBLIC_URL
+    availability: [RUNTIME]

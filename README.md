@@ -11,9 +11,28 @@ People from around the world are invited to share in their own language across t
 
 Each contributor reviews and edits their drafted art prompts before painting, receives a bespoke matte-gouache keepsake card and a matching sprite sheet of hand-painted charms, and chooses exactly what to keep private vs. share on the global Meaning Atlas.
 
-## Status
+## Run the local slice
 
-Product intent, interview template, data format, and system architecture are locked for v1. Next step: visual design for the Initial Personal View and Initial Meaning Atlas View, followed by MVP implementation and invite-only launch to start populating the map.
+Use Node 22.14 or later. Run `npm install`, copy [.env.example](.env.example) to `.env.local`, then run `npm run dev`. Open the local URL printed by Next.js. `npm run check` runs strict TypeScript, Vitest and repository hygiene. `npm run build` produces the standalone server.
+
+Memory mode is for loopback development only. It starts with three fictional atlas entries and grants the local session review access. Mock questions and geometric sample art exercise the flow without calling Google. Data disappears on server restart. Clear site data if a local session expires.
+
+1. Choose **Add your own**, answer the questions and review your words and scenes.
+2. Paint both images. Select the sprites you want to share, confirm rights and submit.
+3. Visit `/admin/review` in the same server process. Screen, inspect and approve. Refresh the atlas and open the new sprite. An entry with no place appears in Wander.
+4. Visit `/me` to save your card, add another memory, withdraw pins, export or delete.
+
+## Live setup
+
+[App Hosting](apphosting.yaml) uses Firestore and live Gemini. Supply the declared runtime secrets through Secret Manager. Use application default credentials scoped to this project, enable Firebase anonymous and Google authentication, deploy [Firestore rules](firestore.rules), and allowlist the owner's Google UID. Set a random token secret of at least 32 bytes. Configure Turnstile for each public application hostname. Set `APP_HOSTNAMES` to those exact hostnames separated by commas, without schemes, ports or paths. Hosted verification fails closed when this list is missing.
+
+Use two separate R2 buckets. Keep the private bucket inaccessible to the public. Set the public HTTPS origin without a trailing slash, allow cross-origin GET from the site, and honor origin revalidation for removals. Initialize `atlas/v1/snapshot.json` with an empty JSON array and no stale caching. Restrict credentials to these buckets. Exclude recovery paths, query strings and request headers from access logs.
+
+Start with a billed Gemini project and verify access to the configured model IDs before inviting people. Set daily allowances and mint the first invite in `/admin`. Switch to open guest access before judging. Cost projections are estimates from application counters. Check provider consoles for actual invoices and infrastructure quotas.
+
+Run `npm run worker` periodically with the same server environment and service credentials. It processes one screening pass. The review queue can also screen on demand. Verify the webhook's `X-MM-Signature` as hex HMAC-SHA256 over the raw body with the shared signing secret. Only a human review action publishes.
+
+Map geography comes from [world-atlas](https://github.com/topojson/world-atlas) (Natural Earth) and [world-countries](https://github.com/mledoze/countries). The place picker uses preset centroids and approximate regional scales.
 
 ## Documentation
 
