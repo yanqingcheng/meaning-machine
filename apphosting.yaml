@@ -24,6 +24,9 @@ env:
   - variable: TOKEN_SECRET
     secret: TOKEN_SECRET
     availability: [RUNTIME]
+  - variable: APP_HOSTNAMES
+    secret: APP_HOSTNAMES
+    availability: [RUNTIME]
   - variable: TURNSTILE_SITE_KEY
     secret: TURNSTILE_SITE_KEY
     availability: [RUNTIME]

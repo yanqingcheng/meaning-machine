@@ -25,6 +25,8 @@ import {
   submit,
   submitSchema,
   turnSchema,
+  turnRef,
+  discardTurn,
 } from "../../../server/contribution";
 import { render, paintSchema } from "../../../server/painting";
 import { account, decide, destroy, reviewSchema } from "../../../server/publication";
@@ -127,7 +129,7 @@ async function handle(r: Request) {
   }
   if (route === "GET session") {
     await limit(r);
-    const cfg = await store.atomic(config);
+    const cfg = await config(store);
     return json({
       local,
       mode: cfg.launchMode,
@@ -180,30 +182,51 @@ async function handle(r: Request) {
       .strictObject({
         age: z.literal(true),
         lang: z.enum(locales),
-        code: z.union([id, z.literal("")]),
+        code: z.string(),
         source: z.enum(["direct", "invite", "social", "search", "other"]),
       })
       .parse(await body());
-    if (await start(user, x.code, x.lang, x.source))
+    const created = await start(user, x.code, x.lang, x.source);
+    if (created)
       await track([
         "started",
-        "ref:" + x.source,
-        ...(x.code ? ["invite:" + sign(x.code).slice(0, 8)] : []),
+        "ref:" + created.referrerSource,
+        ...(created.invitedByUid
+          ? ["inviter:" + sign("inviter:" + created.invitedByUid).slice(0, 12)]
+          : []),
       ]);
     return json({ ok: true });
   }
   if (path.startsWith("admin/")) {
     ensure(user.admin, "Owner sign-in required", 403);
-    if (route === "GET admin/queue")
-      return json(
-        await store.atomic(async (tx) => {
-          const rows = (await tx.list("contributions")).filter((c) => c.sharing.visibility === "public");
-          return {
-            queue: await Promise.all(rows.map(async (c) => moderation(await load(tx, c.id)))),
-            reports: await tx.list("abuse_reports", "status", "open"),
-          };
+    if (route === "GET admin/queue") {
+      const filter = z
+        .enum(["pending", "approved", "held", "rejected"])
+        .parse(url.searchParams.get("status") ?? "pending");
+      const phases = filter === "pending" ? ["pending_screening", "pending_review"] : [filter];
+      const rows = (
+        await Promise.all(phases.map((phase) => store.list("contributions", "phase", phase)))
+      )
+        .flat()
+        .filter((c) => c.sharing.visibility === "public")
+        .sort((a, b) => a.createdAt - b.createdAt);
+      const queue = await Promise.all(
+        rows.map(async (c) => {
+          const b = await load(store, c.id);
+          // A withdrawal during non-transactional reads must not reveal private work.
+          if (
+            b.contribution.revision !== c.revision ||
+            (await store.get("contributions", c.id))?.revision !== c.revision
+          )
+            return null;
+          return moderation(b);
         }),
       );
+      return json({
+        queue: queue.filter(Boolean),
+        reports: await store.list("abuse_reports", "status", "open"),
+      });
+    }
     if (route === "POST admin/invites") {
       const ticket = invite(uid);
       await store.atomic(async (tx) => tx.put("invites", ticket.code, ticket));
@@ -225,23 +248,23 @@ async function handle(r: Request) {
       else await decide(user, cid, x.action, x.revision, x.holdPhoto);
       return json({ ok: true });
     }
-    if (route === "GET admin/config") return json(await store.atomic(config));
+    if (route === "GET admin/config") return json(await config(store));
     if (route === "POST admin/config") {
       const next = settings.parse(await body());
       await store.atomic(async (tx) => tx.put("config", "runtime", next));
       return json(next);
     }
-    if (route === "GET admin/telemetry")
-      return json(
-        await store.atomic(async (tx) => ({
-          config: await config(tx),
-          day: today(),
-          days: await tx.list("telemetry_daily"),
-          usage: await Promise.all(
-            ["card", "sheet", "interview"].map((k) => tx.get("usage_daily", today() + "-" + k)),
-          ),
-        })),
-      );
+    if (route === "GET admin/telemetry") {
+      const day = today();
+      return json({
+        config: await config(store),
+        day,
+        days: await store.list("telemetry_daily"),
+        usage: await Promise.all(
+          ["card", "sheet", "interview"].map((k) => store.get("usage_daily", day + "-" + k)),
+        ),
+      });
+    }
     throw new Failure("Unknown route", 404);
   }
   if (route === "GET me" || route === "GET me/export") {
@@ -272,6 +295,10 @@ async function handle(r: Request) {
   if (route === "POST me/recovery") {
     ensure(!user.google);
     return json({ token: await issue(uid) });
+  }
+  if (route === "DELETE interview/turn") {
+    await discardTurn(uid, turnRef.parse(await body()));
+    return json({ ok: true });
   }
   if (route === "POST interview/turn") return json(await ask(uid, turnSchema.parse(await body())));
   if (route === "POST media/upload") {

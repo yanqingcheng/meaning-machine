@@ -71,7 +71,7 @@ function Health({ stats, save }: { stats: Stats; save: (cfg: RuntimeConfig) => v
       ))}
       <h2>Spread</h2>
       {Object.entries(counts)
-        .filter(([k]) => /^(ref|invite|memories):/.test(k))
+        .filter(([k]) => /^(ref|inviter|memories):/.test(k))
         .sort((a, b) => b[1] - a[1])
         .map(([k, n]) => (
           <p key={k}>
@@ -155,8 +155,13 @@ export default function Admin() {
     [ticket, mint] = useState("");
   const { run, notice, busy } = useTask(),
     [hold, check] = useState<Record<string, boolean>>({});
+  const [filter, select] = useState("pending");
+  async function loadQueue(status: string) {
+    set(await api<Queue>("admin/queue?status=" + status));
+    select(status);
+  }
   async function refresh() {
-    set(await api<Queue>("admin/queue"));
+    await loadQueue(filter);
     update(await api<Stats>("admin/telemetry"));
   }
   useEffect(() => {
@@ -215,7 +220,19 @@ export default function Admin() {
                 <h2>Abuse reports · {queue.reports.length}</h2>
                 {queue.reports.map((r) => (
                   <article key={r.id}>
-                    <a href={"#pin-" + r.publicEntryId}>Find pin</a>
+                    <button
+                      className="quiet"
+                      onClick={() =>
+                        run(async () => {
+                          await loadQueue("approved");
+                          requestAnimationFrame(() =>
+                            document.getElementById("pin-" + r.publicEntryId)?.scrollIntoView(),
+                          );
+                        })
+                      }
+                    >
+                      Find pin
+                    </button>
                     <p>{r.reason}</p>
                     <button
                       onClick={() =>
@@ -230,6 +247,21 @@ export default function Admin() {
                   </article>
                 ))}
                 <h2>Submissions · {queue.queue.length}</h2>
+                <label>
+                  Status
+                  <select
+                    value={filter}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      void run(() => loadQueue(value));
+                    }}
+                  >
+                    <option value="pending">Pending</option>
+                    <option value="approved">Approved</option>
+                    <option value="held">Held</option>
+                    <option value="rejected">Rejected</option>
+                  </select>
+                </label>
                 {queue.queue.map((item) => {
                   const status = item.review.status,
                     screen = item.review.autoScreen;

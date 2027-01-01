@@ -14,6 +14,7 @@ type Item = {
   photo?: string;
   url?: string;
   answers: string[];
+  attemptId?: string;
   reply?: string;
 };
 const blank = (slot: string): Item => ({ slot, text: "", when: "", where: "", answers: [] });
@@ -149,12 +150,15 @@ export default function Contribute() {
                         disabled={!item.text.trim()}
                         onClick={() =>
                           run(async () => {
+                            const attemptId = item.attemptId ?? crypto.randomUUID();
                             const x = await api<{ reply: string }>("interview/turn", {
+                              attemptId,
                               slot: item.slot,
                               text: item.text,
                               lang,
                             });
                             update(item, {
+                              attemptId,
                               answers: [...item.answers, item.text],
                               reply: x.reply,
                               text: "",
@@ -182,7 +186,18 @@ export default function Contribute() {
                   {step === 2 && current.length > 1 && (
                     <button
                       className="quiet"
-                      onClick={() => set(items.filter((i) => i !== current.at(-1)))}
+                      onClick={() =>
+                        run(async () => {
+                          const last = current.at(-1)!;
+                          if (last.attemptId)
+                            await api(
+                              "interview/turn",
+                              { slot: last.slot, attemptId: last.attemptId },
+                              "DELETE",
+                            );
+                          set(items.filter((i) => i !== last));
+                        })
+                      }
                     >
                       {controls[lang].removeLast}
                     </button>
@@ -227,7 +242,8 @@ export default function Contribute() {
                     run(async () => {
                       const b = await api<View>("draft", {
                         lang,
-                        items: shown.map(({ slot, text, where, when, photo }) => ({
+                        items: shown.map(({ slot, text, where, when, photo, attemptId }) => ({
+                          attemptId,
                           slot,
                           text,
                           where,

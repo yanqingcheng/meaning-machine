@@ -25,7 +25,7 @@ async function publishing<T>(fn: () => Promise<T>) {
 }
 const path = (id: string, kind: string) => "public/" + id + "/" + kind + ".webp";
 async function rebuild() {
-  const pins = await store.atomic((tx) => tx.list("public_entries"));
+  const pins = await store.list("public_entries");
   if (local) {
     await seed();
     const demo: PublicAtlasPin[] = JSON.parse((await read(snapshotKey)).toString());
@@ -120,6 +120,7 @@ export async function decide(
 }
 async function owned(tx: Tx, uid: string) {
   const contributions = await tx.list("contributions", "ownerUid", uid);
+  contributions.sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
   const bundles = await Promise.all(contributions.map((c) => load(tx, c.id, uid)));
   return {
     bundles,
@@ -159,12 +160,15 @@ export async function destroy(uid: string) {
     await store.atomic(async (tx) => {
       const current = await owned(tx, uid);
       const others = await tx.list("contributors", "invitedByUid", uid);
-      const tickets = await tx.list("invites");
+      const code = (await tx.get("contributors", uid))?.invitedByCode;
+      const ticket = code ? await tx.get("invites", code) : null;
       for (const u of others)
         tx.put("contributors", u.uid, { ...u, invitedByUid: null, invitedByCode: null });
-      for (const t of tickets)
-        if (t.createdByUid !== uid && t.usedByUids.includes(uid))
-          tx.put("invites", t.code, { ...t, usedByUids: t.usedByUids.filter((x) => x !== uid) });
+      if (ticket && ticket.createdByUid !== uid && ticket.usedByUids.includes(uid))
+        tx.put("invites", ticket.code, {
+          ...ticket,
+          usedByUids: ticket.usedByUids.filter((x) => x !== uid),
+        });
       for (const b of current.bundles) {
         tx.remove("contributions", b.contribution.id);
         if (b.card) tx.remove("cards", b.card.id);

@@ -10,8 +10,10 @@ import { draft, follow, subject } from "./gemini";
 import { read } from "./media";
 export const id = z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
 const slot = z.enum(["ideal", "memory0", "memory1", "memory2", "memory3", "wish_2027"]);
-export const turnSchema = z.strictObject({
-  slot,
+// A slot can be reused across tabs, page reloads or removing and adding a memory.
+export const turnRef = z.strictObject({ slot, attemptId: z.uuid() });
+const turnKey = (uid: string, ref: z.infer<typeof turnRef>) => [uid, ref.slot, ref.attemptId].join(":");
+export const turnSchema = turnRef.extend({
   text: z.string().min(1).max(3000),
   lang: z.enum(locales),
 });
@@ -26,7 +28,7 @@ const anchor = (s: z.infer<typeof slot>, lang: SiteLocale): InterviewTurn => ({
 export async function ask(uid: string, input: z.infer<typeof turnSchema>) {
   const { slot: s, lang, text } = input,
     kind = kindOf(s),
-    key = uid + "_" + s;
+    key = turnKey(uid, input);
   const { messages, n, model } = await store.atomic(async (tx) => {
     await requireAccount(tx, uid);
     const model = (await config(tx)).interviewModel;
@@ -37,7 +39,16 @@ export async function ask(uid: string, input: z.infer<typeof turnSchema>) {
     tx.put("turns", key, { id: key, ownerUid: uid, messages });
     return { messages, n, model };
   });
-  const textOut = await follow(kind, n, messages, model);
+  const textOut = await follow(kind, n, messages, model).catch(async (err) => {
+    // A failed question should not become an invisible answer or consume a follow-up.
+    await store.atomic(async (tx) => {
+      const row = await tx.get("turns", key);
+      if (row?.messages.length !== messages.length) return;
+      if (n === 1) tx.remove("turns", key);
+      else tx.put("turns", key, { ...row, messages: messages.slice(0, -1) });
+    });
+    throw err;
+  });
   if (textOut)
     await store.atomic(async (tx) => {
       const row = await tx.get("turns", key);
@@ -49,8 +60,12 @@ export async function ask(uid: string, input: z.infer<typeof turnSchema>) {
     });
   return { reply: textOut };
 }
+export async function discardTurn(uid: string, ref: z.infer<typeof turnRef>) {
+  await store.atomic(async (tx) => tx.remove("turns", turnKey(uid, ref)));
+}
 const item = z.strictObject({
   slot,
+  attemptId: z.uuid().optional(),
   text: z.string().max(3000),
   when: z.string().max(80),
   where: z.string().max(100),
@@ -82,9 +97,13 @@ export async function create(uid: string, { items, lang }: z.infer<typeof draftS
           "Invalid attachment",
           400,
         );
-        const messages = later
-          ? [anchor(i.slot, lang)]
-          : ((await tx.get("turns", uid + "_" + i.slot))?.messages ?? [anchor(i.slot, lang)]);
+        const history =
+          !later && i.attemptId
+            ? await tx.get("turns", turnKey(uid, { slot: i.slot, attemptId: i.attemptId }))
+            : null;
+        if (!later && i.attemptId)
+          ensure(history?.ownerUid === uid, "This answer is no longer available. Start a new answer.");
+        const messages = history?.messages ?? [anchor(i.slot, lang)];
         if (i.text.trim()) messages.push({ role: "user", text: i.text, createdAt: now });
         const text = messages
           .filter((m) => m.role === "user")
@@ -183,7 +202,9 @@ export async function create(uid: string, { items, lang }: z.infer<typeof draftS
   await store.atomic(async (tx) => {
     const u = await requireAccount(tx, uid);
     u.stats.entriesCount += entries.length;
-    if (!later) for (const s of slot.options) tx.remove("turns", uid + "_" + s);
+    if (!later)
+      for (const i of items)
+        if (i.attemptId) tx.remove("turns", turnKey(uid, { slot: i.slot, attemptId: i.attemptId }));
     tx.put("contributors", uid, u);
     save(tx, bundle);
   });

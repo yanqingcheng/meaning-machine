@@ -36,39 +36,50 @@ type Collections = {
   locks: { expires: number; key: string };
 };
 type Table = keyof Collections;
-export interface Tx {
+export interface Reader {
   get<T extends Table>(table: T, id: string): Promise<Collections[T] | null>;
   list<T extends Table>(
     table: T,
     field?: keyof Collections[T] & string,
     value?: string,
   ): Promise<Collections[T][]>;
+}
+export interface Tx extends Pick<Reader, "get"> {
+  // Transactional queries must always be bounded by a field.
+  list<T extends Table>(
+    table: T,
+    field: keyof Collections[T] & string,
+    value: string,
+  ): Promise<Collections[T][]>;
   put<T extends Table>(table: T, id: string, doc: Collections[T]): void;
   remove(table: Table, id: string): void;
 }
-export interface Store {
+export interface Store extends Reader {
   atomic<T>(fn: (tx: Tx) => Promise<T>): Promise<T>;
 }
 
 export function memoryStore(): Store {
   const data = new Map<string, unknown>();
+  const reader: Reader = {
+    async get<T extends Table>(t: T, id: string) {
+      return structuredClone(data.get(t + "/" + id) ?? null) as Collections[T] | null;
+    },
+    async list<T extends Table>(t: T, f?: keyof Collections[T] & string, v?: string) {
+      return Array.from(data)
+        .filter(
+          ([key, doc]) => key.startsWith(t + "/") && (!f || (doc as Record<string, unknown>)[f] === v),
+        )
+        .map(([, x]) => structuredClone(x) as Collections[T]);
+    },
+  };
   let last = Promise.resolve();
   return {
+    ...reader,
     atomic(fn) {
       const task = last.then(async () => {
         const writes: Array<() => void> = [];
         const result = await fn({
-          async get<T extends Table>(t: T, id: string) {
-            return structuredClone(data.get(t + "/" + id) ?? null) as Collections[T] | null;
-          },
-          async list<T extends Table>(t: T, f?: keyof Collections[T] & string, v?: string) {
-            return Array.from(data)
-              .filter(
-                ([key, doc]) =>
-                  key.startsWith(t + "/") && (!f || (doc as Record<string, unknown>)[f] === v),
-              )
-              .map(([, x]) => structuredClone(x) as Collections[T]);
-          },
+          ...reader,
           put(t, id, doc) {
             const copy = structuredClone(doc);
             writes.push(() => data.set(t + "/" + id, copy));
@@ -92,20 +103,28 @@ function app() {
   return getApps()[0] ?? initializeApp({ projectId: process.env.FIREBASE_PROJECT_ID });
 }
 export const identity = () => getAuth(app());
+function firestoreReader(tr?: import("firebase-admin/firestore").Transaction): Reader {
+  return {
+    async get<T extends Table>(t: T, id: string) {
+      const ref = getFirestore(app()).collection(t).doc(id);
+      const snap = await (tr ? tr.get(ref) : ref.get());
+      return (snap.data() as Collections[T] | undefined) ?? null;
+    },
+    async list<T extends Table>(t: T, f?: keyof Collections[T] & string, v?: string) {
+      const ref = getFirestore(app()).collection(t);
+      const query = f ? ref.where(f, "==", v) : ref;
+      const result = await (tr ? tr.get(query) : query.get());
+      return result.docs.map((d) => d.data() as Collections[T]);
+    },
+  };
+}
 export const firestoreStore: Store = {
+  ...firestoreReader(),
   atomic(fn) {
     const db = getFirestore(app());
     return db.runTransaction(async (tr) =>
       fn({
-        async get<T extends Table>(t: T, id: string) {
-          const snap = await tr.get(db.collection(t).doc(id));
-          return (snap.data() as Collections[T] | undefined) ?? null;
-        },
-        async list<T extends Table>(t: T, f?: keyof Collections[T] & string, v?: string) {
-          const ref = db.collection(t);
-          const result = await tr.get(f ? ref.where(f, "==", v) : ref);
-          return result.docs.map((d) => d.data() as Collections[T]);
-        },
+        ...firestoreReader(tr),
         put(t, id, doc) {
           tr.set(db.collection(t).doc(id), doc);
         },
@@ -129,7 +148,7 @@ export class Failure extends Error {
     this.status = status;
   }
 }
-export async function config(tx: Tx): Promise<RuntimeConfig> {
+export async function config(tx: Pick<Reader, "get">): Promise<RuntimeConfig> {
   return (
     (await tx.get("config", "runtime")) ?? {
       launchMode: local ? "open_guest" : "invite_only",
@@ -142,7 +161,7 @@ export async function config(tx: Tx): Promise<RuntimeConfig> {
     }
   );
 }
-export async function load(tx: Tx, id: string, uid?: string): Promise<Bundle> {
+export async function load(tx: Pick<Reader, "get">, id: string, uid?: string): Promise<Bundle> {
   const c = await tx.get("contributions", id);
   ensure(c && (!uid || c.ownerUid === uid), "Not found", 404);
   const entries = await Promise.all(

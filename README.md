@@ -24,7 +24,7 @@ Memory mode is for loopback development only. It starts with three fictional atl
 
 ## Live setup
 
-[App Hosting](apphosting.yaml) uses Firestore and live Gemini. Supply the declared runtime secrets through Secret Manager. Use application default credentials scoped to this project, enable Firebase anonymous and Google authentication, deploy [Firestore rules](firestore.rules), and allowlist the owner's Google UID. Set a random token secret of at least 32 bytes. Configure Turnstile for the application hostname.
+[App Hosting](apphosting.yaml) uses Firestore and live Gemini. Supply the declared runtime secrets through Secret Manager. Use application default credentials scoped to this project, enable Firebase anonymous and Google authentication, deploy [Firestore rules](firestore.rules), and allowlist the owner's Google UID. Set a random token secret of at least 32 bytes. Configure Turnstile for each public application hostname. Set `APP_HOSTNAMES` to those exact hostnames separated by commas, without schemes, ports or paths. Hosted verification fails closed when this list is missing.
 
 Use two separate R2 buckets. Keep the private bucket inaccessible to the public. Set the public HTTPS origin without a trailing slash, allow cross-origin GET from the site, and honor origin revalidation for removals. Initialize `atlas/v1/snapshot.json` with an empty JSON array and no stale caching. Restrict credentials to these buckets. Exclude recovery paths, query strings and request headers from access logs.
 

@@ -65,11 +65,18 @@ it("INV-1,2,4,6,7,9 follows an anonymous bundle across owner review and removal"
   const { token } = await api("me/recovery", {});
   expect((await api("recover", { token })).token).toBe(user);
   const first = { slot: "ideal", text, when: "", where: "Kyoto, Japan" };
-  const answer = { slot: "memory0", text: "A quiet afternoon", when: "summer 2018", where: "" };
-  await api("interview/turn", { slot: "memory0", text: answer.text, lang: "en" });
-  await expect(api("interview/turn", { slot: "memory0", text: "Again", lang: "en" })).rejects.toThrow(
-    "429",
-  );
+  const attemptId = crypto.randomUUID();
+  const answer = {
+    attemptId,
+    slot: "memory0",
+    text: "A quiet afternoon",
+    when: "summer 2018",
+    where: "",
+  };
+  await api("interview/turn", { attemptId, slot: "memory0", text: answer.text, lang: "en" });
+  await expect(
+    api("interview/turn", { attemptId, slot: "memory0", text: "Again", lang: "en" }),
+  ).rejects.toThrow("429");
   let b: Bundle = await api("draft", { items: [first, { ...answer, text: "" }], lang: "en" });
   const id = b.contribution.id;
   const paint = { id, revision: b.contribution.revision, kind: "card", idempotencyKey: "one" };
@@ -114,6 +121,8 @@ it("INV-1,2,4,6,7,9 follows an anonymous bundle across owner review and removal"
   expect(before).toHaveLength(3);
   const fresh = await store.atomic((tx) => load(tx, id));
   await api(review, { action: "approved", revision: fresh.contribution.revision, holdPhoto: true });
+  expect((await api("admin/queue")).queue).toHaveLength(0);
+  expect((await api("admin/queue?status=approved")).queue[0].id).toBe(id);
   const snap: PublicAtlasPin[] = await api("atlas/snapshot");
   expect(snap).toHaveLength(4);
   const pin = snap.find((p) => p.originalText === text)!;
@@ -256,4 +265,113 @@ it("publishes only the approved photo and latest sprite, then cascades deletion"
   await api("me/account", undefined, token, "DELETE");
   await expect(read(published)).rejects.toThrow();
   expect((await api("atlas/snapshot")).some((p: PublicAtlasPin) => p.id === pin.id)).toBe(false);
+});
+
+it("isolates abandoned, removed and concurrent follow-ups while keeping the active answer", async () => {
+  const token = demoToken();
+  const session = { age: true, lang: "en", source: "direct", code: "" };
+  await api("session", session, token);
+  const ask = async (text: string) => {
+    const attemptId = crypto.randomUUID();
+    await api("interview/turn", { slot: "memory0", attemptId, text, lang: "en" }, token);
+    return attemptId;
+  };
+  const old = await ask("Abandoned in another tab");
+  await api("session", session, token);
+  const removed = await ask("Removed from the draft");
+  await api("interview/turn", { slot: "memory0", attemptId: removed }, token, "DELETE");
+  const active = await ask("This is mine");
+  const draft = (attemptId?: string) =>
+    api(
+      "draft",
+      {
+        lang: "en",
+        items: [
+          { slot: "ideal", text: "Living by the sea", when: "", where: "" },
+          { slot: "memory0", attemptId, text: "Beach", when: "", where: "" },
+        ],
+      },
+      token,
+    );
+  const replacement: Bundle = await draft();
+  expect(replacement.entries[1].rawText).toBe("Beach");
+  const bundle: Bundle = await draft(active);
+  expect(bundle.entries[1].rawText).toBe("This is mine\n\nBeach");
+  expect(JSON.stringify(bundle)).not.toMatch(/Abandoned|Removed/);
+  expect(JSON.stringify(await api("me/export", undefined, token))).not.toContain(
+    "Removed from the draft",
+  );
+  await expect(draft(removed)).rejects.toThrow("409");
+  expect((await draft(old)).entries[1].rawText).toBe("Abandoned in another tab\n\nBeach");
+});
+
+it("keeps guest access open for unusable invites and aggregates valid codes by inviter", async () => {
+  const owner = demoToken();
+  const issue = async () => (await api("admin/invites", {}, owner)).code;
+  const used = await issue(),
+    valid = await issue(),
+    revoked = await issue();
+  await store.atomic(async (tx) => {
+    const t = await tx.get("invites", revoked);
+    tx.put("invites", revoked, { ...t!, revoked: true });
+  });
+  async function visit(code: string) {
+    const guest = demoToken();
+    await api("session", { age: true, lang: "en", source: "invite", code }, guest);
+    return (await api("me", undefined, guest)).user;
+  }
+  for (const code of [used, valid])
+    expect(await visit(code)).toMatchObject({ invitedByUid: owner.split(".")[0], invitedByCode: code });
+  for (const code of [used, revoked, "unknown", "invalid/code", "x".repeat(101)])
+    expect(await visit(code)).toMatchObject({
+      invitedByUid: null,
+      invitedByCode: null,
+      referrerSource: "direct",
+    });
+  const stats = await api("admin/telemetry", undefined, owner);
+  const { sign } = await import("./auth");
+  expect(
+    stats.days.find((d: { day: string }) => d.day === stats.day).counts[
+      "inviter:" + sign("inviter:" + owner.split(".")[0]).slice(0, 12)
+    ],
+  ).toBe(2);
+  expect(JSON.stringify(stats)).not.toContain(owner.split(".")[0]);
+});
+
+it("bounds moderation queries, rebuilds outside transactions and removes just the consumed invitation", async () => {
+  const owner = demoToken(),
+    guest = demoToken();
+  const issue = async () => (await api("admin/invites", {}, owner)).code;
+  const code = await issue(),
+    otherCode = await issue();
+  await api("session", { age: true, lang: "en", source: "invite", code }, guest);
+  const before = await store.get("invites", otherCode);
+  expect((await store.get("invites", code))?.usedByUids).toEqual([guest.split(".")[0]]);
+  const direct = vi.spyOn(store, "list");
+  const transaction = store.atomic.bind(store);
+  const inTransaction: string[] = [];
+  const atomic = vi.spyOn(store, "atomic").mockImplementation((fn) =>
+    transaction(async (tx) => {
+      const list = tx.list;
+      tx.list = (table, field, value) => {
+        if (!field) inTransaction.push(table);
+        return list(table, field, value);
+      };
+      return fn(tx);
+    }),
+  );
+  try {
+    await api("admin/queue", undefined, owner);
+    expect(direct).toHaveBeenCalledWith("contributions", "phase", "pending_screening");
+    expect(direct).toHaveBeenCalledWith("contributions", "phase", "pending_review");
+    expect(direct).not.toHaveBeenCalledWith("contributions");
+    await api("me/account", undefined, guest, "DELETE");
+    expect(direct).toHaveBeenCalledWith("public_entries");
+    expect(inTransaction).toEqual([]);
+    expect((await store.get("invites", code))?.usedByUids).toEqual([]);
+    expect(await store.get("invites", otherCode)).toEqual(before);
+  } finally {
+    atomic.mockRestore();
+    direct.mockRestore();
+  }
 });

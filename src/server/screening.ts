@@ -88,7 +88,7 @@ export async function screen(id: string) {
   await notify("pending_review", id);
 }
 export async function processQueue() {
-  const queue = await store.atomic((tx) => tx.list("contributions", "phase", "pending_screening"));
+  const queue = await store.list("contributions", "phase", "pending_screening");
   for (const c of queue)
     try {
       await screen(c.id);

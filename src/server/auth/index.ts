@@ -67,6 +67,10 @@ export async function challenge(r: Request) {
   if (local) return;
   const response = r.headers.get("x-turnstile-token"),
     secret = process.env.TURNSTILE_SECRET;
+  const hosts = process.env.APP_HOSTNAMES?.split(",")
+    .map((host) => host.trim().toLowerCase())
+    .filter(Boolean);
+  ensure(hosts?.length, "Configure the public Turnstile hostnames", 503);
   ensure(response && secret, "Verification required", 403);
   const check = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
     method: "POST",
@@ -74,7 +78,14 @@ export async function challenge(r: Request) {
     signal: AbortSignal.timeout(7000),
   });
   const data = await check.json();
-  ensure(data.success && data.hostname === new URL(r.url).hostname, "Verification failed", 403);
+  ensure(
+    check.ok &&
+      data.success === true &&
+      typeof data.hostname === "string" &&
+      hosts.includes(data.hostname.toLowerCase()),
+    "Verification failed",
+    403,
+  );
 }
 export async function notify(event: string, id: string) {
   const url = process.env.REVIEW_WEBHOOK_URL,
@@ -113,14 +124,13 @@ export async function start(user: User, code: string, lang: SiteLocale, source: 
       tx.put("contributors", uid, { ...u, lastActiveAt: Date.now(), preferredLanguage: lang });
       return false;
     }
-    const cfg = await config(tx),
-      ticket = code ? await tx.get("invites", code) : null;
-    if (cfg.launchMode === "invite_only" || code)
-      ensure(
-        ticket && !ticket.revoked && ticket.usesCount < ticket.maxUses,
-        "A valid invite is needed",
-        403,
-      );
+    const cfg = await config(tx);
+    const candidate = /^[a-zA-Z0-9_-]{1,100}$/.test(code) ? await tx.get("invites", code) : null;
+    const ticket =
+      candidate && !candidate.revoked && candidate.usesCount < candidate.maxUses ? candidate : null;
+    if (cfg.launchMode === "invite_only") ensure(ticket, "A valid invite is needed", 403);
+    const invitedByUid = ticket?.createdByUid ?? null;
+    const referrerSource = ticket ? "invite" : source === "invite" ? "direct" : source;
     if (ticket)
       tx.put("invites", code, {
         ...ticket,
@@ -140,12 +150,12 @@ export async function start(user: User, code: string, lang: SiteLocale, source: 
       ageConfirmed18Plus: true,
       authKind: google ? "google" : "anonymous",
       defaultPublicAttribution: null,
-      invitedByCode: code || null,
-      invitedByUid: ticket?.createdByUid ?? null,
-      referrerSource: source || null,
+      invitedByCode: ticket?.code ?? null,
+      invitedByUid,
+      referrerSource,
       stats: { entriesCount: 0, cardsGeneratedCount: 0, spriteSheetsGeneratedCount: 0 },
     });
-    return true;
+    return { invitedByUid, referrerSource };
   });
 }
 export async function requireAccount(tx: Tx, uid: string) {
