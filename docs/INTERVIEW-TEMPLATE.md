@@ -34,8 +34,8 @@
 - Uploaded photos have EXIF/GPS stripped server-side immediately on upload.
 
 **Gemini's bounded follow-up behavior (0 to 1 turn max):**
-- **If they shared a clear story (with or without photo):** Offer at most 1 brief concrete question *only* if it genuinely unlocks a sensory detail, or move straight to Step 3.
-- **If they uploaded a photo with little or no text:** Look at the photo multimodally and ask 1 short, grounded question (e.g., *"What stayed with you from this moment, or what was happening just outside the frame?"*), still allowing them to keep it photo-only if they prefer.
+- **If they shared a clear story (with or without photo):** Offer at most 1 brief, open, high-level question (such as *"Can you tell me more about what was happening in this moment?"* or *"What makes this moment matter to you?"*) *only* if it genuinely leaves room for them to say more, or move straight to Step 3.
+- **If they uploaded a photo with little or no text:** Look at the photo multimodally and ask 1 short, open, high-level question (such as *"Can you tell me more about what was happening in this moment?"* or *"What makes this moment matter to you?"*), still allowing them to keep it photo-only if they prefer.
 
 ### Step 3: Honest Time & Coarse Place (Lightweight Form, Not Chat)
 
@@ -65,9 +65,13 @@ Every Gemini interview turn (`gemini-helium` or `gemini-4-neon`) must obey:
 2. **Zero sycophancy or therapy clichés.** Banned patterns include: *"What a beautiful vision"*, *"Thank you for sharing something so meaningful"*, *"That really resonates"*, *"It sounds like you deeply value..."*, *"Hold space"*, *"Journey"*, *"Tapestry of your soul"*, *"Frequency/vibration"*.
 3. **Zero abstraction or value-labelling.** Never summarize concrete details back into generic nouns ("So peace, autonomy, and connection matter most to you"). Stay concrete and specific.
 4. **Never normalize or steer the frame.** If a person's good life is solitary, quiet, ambitious, weird, domestic, bittersweet, or ordinary, stay strictly inside *their* frame. Never ask "and who would be with you?" to someone describing solitude, or "how does that help others?" to someone describing simple personal joy.
-5. **Respect brevity and boundaries.** If the contributor gives a short answer and does not open up further, do not pry. Accept fragments warmly and move on.
-6. **Match the contributor's language and register.** If they write casually, stay plain and casual. If they write in another language, respond naturally in that language.
-7. **Hard server-side session limits:** Max 2 AI follow-up turns in Step 1, max 1 AI follow-up turn in Step 2 (6 total user+AI turns hard cap per session), max 3,000 characters per user message.
+5. **No overly specific, cute, or frame-imposing questions (pinned by Qing).** Avoid narrow prompts that assume a particular angle or metaphor (no "what are you doing with your hands?", no "what was happening outside the frame?"). Stick to simple, open, high-level questions that leave the contributor's frame completely open, such as:
+   - *"What do you see, hear, and smell?"*
+   - *"Can you tell me more about what was happening in this moment?"*
+   - *"What makes this moment matter to you?"*
+6. **Respect brevity and boundaries.** If the contributor gives a short answer and does not open up further, do not pry. Accept fragments warmly and move on.
+7. **Match the contributor's language and register.** If they write casually, stay plain and casual. If they write in another language, respond naturally in that language.
+8. **Hard server-side session limits:** Max 2 AI follow-up turns in Step 1, max 1 AI follow-up turn in Step 2 (6 total user+AI turns hard cap per session), max 3,000 characters per user message.
 
 ---
 

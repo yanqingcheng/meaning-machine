@@ -263,6 +263,15 @@ Conventions:
 
 > can we not have "what are you doing with your hands" as the example that's Hella dumb. how about what do you see, hear and smell?
 
+---
+
+## 2027-01-01 - Systemic Rule Against Overly Specific, Frame-Imposing Follow-ups
+
+`[Editorial: Context - Reply to the Step 2 follow-up example ("what was happening just outside the frame?") in docs/INTERVIEW-TEMPLATE.md. Establishes a general rule for all interview follow-up questions.]`
+
+> "what was happening just outside the frame" is weird as well. Just "can you tell me more about what was happening in this moment?" and "what makes this moment matter to you?" or othe rhigj level questions like that. too-specific questions that impose an unwanted frame are unwelcome
+
+
 
 
 

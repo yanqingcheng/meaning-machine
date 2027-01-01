@@ -40,7 +40,7 @@ From Qing's kickoff ([docs/OWNER-LOG.md](docs/OWNER-LOG.md), 2027-01-01 Part B):
 - **Multilingual from day one.** Support contributions in people's own languages and preserve original text and language.
 
 ### Voice, interview, and art direction
-- **Interview questions must not sound "too AI".** Questions should be short, grounded, and either written by Qing or quoted verbatim from trusted sources (such as Mark Lippmann or Marie Kondo), with Gemini adapting thoughtfully rather than taking over the voice.
+- **Interview questions must not sound "too AI".** Questions should be short, grounded, and either written by Qing or quoted verbatim from trusted sources (such as Mark Lippmann or Marie Kondo), with Gemini adapting thoughtfully rather than taking over the voice. Follow-ups must stay simple, open, and high-level (e.g., *"What do you see, hear, and smell?"*, *"Can you tell me more about what was happening in this moment?"*, *"What makes this moment matter to you?"*) and must never ask overly specific questions that impose an unwanted frame (`docs/OWNER-LOG.md`, 2027-01-01).
 - **Capable interviewing model.** Use Gemini Helium or Gemini Neon for interviewing; interview quality justifies a capable model.
 - **Personalised keepsake card per submission** generated with Nano Banana in Cheng's house style (the 1970s modernist opaque matte gouache aesthetic developed for her *Arcana* tarot deck: quiet poetic gravity, crisp cool neutral-white paper, zero sepia wash, no uniform black outlines, zero AI clichés). Do not invent an unrelated art direction.
 
