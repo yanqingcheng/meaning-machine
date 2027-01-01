@@ -11,7 +11,7 @@ import {read} from "./media"
 export const id=z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/)
 const slot=z.enum(["ideal","memory0","memory1","memory2","memory3","wish_2027"])
 export const turnSchema=z.strictObject({slot,text:z.string().min(1).max(3000),lang:z.enum(locales)})
-const kindOf=(s:z.infer<typeof slot>)=>s==="ideal"||s==="wish_2027"?s:"memory"
+const kindOf=(s:z.infer<typeof slot>):Entry["kind"]=>s==="ideal"||s==="wish_2027"?s:"memory"
 const anchor=(s:z.infer<typeof slot>,lang:SiteLocale):InterviewTurn=>({role:"anchor_prompt",text:anchors[lang][kindOf(s)],promptId:s,createdAt:Date.now()})
 export async function ask(uid:string,input:z.infer<typeof turnSchema>){
  const {slot:s,lang,text}=input,kind=kindOf(s),key=uid+"_"+s
