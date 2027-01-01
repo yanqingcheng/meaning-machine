@@ -430,6 +430,17 @@ Conventions:
 >
 > this is pretty good btw, deserves to be at the top of the readme. I don't think a rather than works though - make it more... We ground our asks in personal meaning: whether it's concrete, mundane detail or grand sweeping narratives, all perspectives are welcome.
 
+---
+
+## 2027-01-01 - End-to-End Scaffolding Go-Ahead and Switch to Firebase App Hosting
+
+`[Editorial: Context - Qing approved going straight into end-to-end scaffolding and switching hosting from Vercel to Google's Firebase App Hosting (Cloud Run) to preserve hosting budget. Personal credit detail omitted for public-repo hygiene.]`
+
+> OK. do we actually have enough info to start spinning up the scaffolding?
+>
+> wouldn't it be better to do the end to end scaffolding straight away? also `[redacted: private hosting credit note]` so we should use the free Google app hosting probably?
+
+
 
 
 

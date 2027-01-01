@@ -27,10 +27,10 @@
 
 | If a request asks for... | Assumption crossed | What to propose |
 | --- | --- | --- |
-| Friends' timelines over >30 friends, social joins, or ad-hoc SQL analytics | Firestore has no joins and caps `IN` queries at 30 items | Swap `src/server/store/` adapter from Firestore to serverless Postgres (Neon via Vercel Marketplace) + migration script |
+| Friends' timelines over >30 friends, social joins, or ad-hoc SQL analytics | Firestore has no joins and caps `IN` queries at 30 items | Swap `src/server/store/` adapter from Firestore to serverless Postgres (e.g. Neon or Cloud SQL) + migration script |
 | Paygating retries, paid tiers, or login-gating core features before Jan 16, 2027 | Hackathon judging forbids paywalls and login walls | Keep BYOK / free core flow during judging or confirm organizer Q&A approval |
 | Auto-publishing public entries or publishing un-previewed AI art | Violates owner review gate or contributor visual endorsement | Confirm explicitly before relaxing either invariant |
-| Any live interactive feature depending on a local machine | Violates hackathon runtime verification | Keep interactive paths on Vercel + Gemini API; only async workers run externally |
+| Any live interactive feature depending on a local machine | Violates hackathon runtime verification | Keep interactive paths on Firebase App Hosting (Cloud Run) + Gemini API; only async workers run externally |
 
 ## Code boundaries
 

@@ -4,7 +4,7 @@
 
 ## 1. Context & Component Boundaries
 
-Meaning Machine runs on **Next.js App Router (Vercel)** + **Firebase Auth** + **Firestore (strictly behind `src/server/store/`)** + **Cloudflare R2 CDN** + **Cloudflare Turnstile** + **Google Gemini API (runtime)**. Interactive user flows never depend on any local machine.
+Meaning Machine runs on **Next.js App Router on Firebase App Hosting (Google Cloud Run)** + **Firebase Auth** + **Firestore (strictly behind `src/server/store/`)** + **Cloudflare R2 CDN** + **Cloudflare Turnstile** + **Google Gemini API (runtime)**. Interactive user flows never depend on any local machine.
 
 ```mermaid
 flowchart LR
@@ -20,7 +20,7 @@ flowchart LR
     PrivateBucket["Private Bucket (EXIF-stripped user photos, signed URLs)"]
   end
 
-  subgraph AppServer["Next.js App Router API (Vercel, co-located with Firestore)"]
+  subgraph AppServer["Next.js App Router API (Firebase App Hosting / Cloud Run)"]
     Gateway["Auth, Turnstile, Invite & Budget Gateway"]
     Core["Pure Domain Core (src/domain/)"]
     StorePort["Storage Port (src/server/store/)"]
@@ -87,7 +87,7 @@ flowchart LR
 5. **INV-5 (Locked House Style):** Contributors edit only plain-language scene/sprite prompts (max 800 chars, screened before painting). Cheng's 1970s matte gouache directive is appended server-side and cannot be overridden.
 6. **INV-6 (Bounded Spend, Idempotent Painting & Zero-Storage BYOK):** Every interview enforces turn/char caps. Every project-funded Nano Banana call checks `idempotencyKey`, single-free-paint guard, per-guest quota, and atomic `usage_daily` transaction *before* calling the API (degrading cleanly to `queued_budget` when capped). Optional BYOK keys arrive only via `X-User-Gemini-Key` header for a single request and are **never logged or persisted**.
 7. **INV-7 (Immediate Unpublish, Export & Delete):** Unpublishing or deleting from `/me` immediately removes `public_entries` docs, deletes public R2 photo copies, and rebuilds `atlas/v1/snapshot.json`. Full account deletion purges private Firestore docs and R2 media.
-8. **INV-8 (Live Runtime Gemini Compliance):** All interactive Gemini calls (interview, prompt drafting, card + sprite sheet painting) execute live against the Gemini API from Vercel with zero local-machine dependency.
+8. **INV-8 (Live Runtime Gemini Compliance):** All interactive Gemini calls (interview, prompt drafting, card + sprite sheet painting) execute live against the Gemini API from Firebase App Hosting (Cloud Run) with zero local-machine dependency.
 9. **INV-9 (Explicit Contributor Art Endorsement & Sprites-Only Atlas):** No AI-painted card or sprite ever goes public without the contributor visually seeing and explicitly endorsing it. Public atlas pins require an endorsed sprite (`endorsedForPublic === true`); un-sprited entries never appear on the public map.
 
 ---
@@ -96,10 +96,10 @@ flowchart LR
 
 | Task | Runs Where | Model / Engine | Why |
 | --- | --- | --- | --- |
-| Multilingual interview (Steps 1 to 3) | Live (Vercel) | `gemini-helium` or `gemini-4-neon` | Instant interactive quality; satisfies runtime Gemini rule |
-| Scene & sprite prompt draft + time/place parse | Live (Vercel) | `gemini-helium` | User edits prompts before painting |
-| Keepsake card + `3x2` sprite sheet painting | Live (Vercel) | `gemini-nano-banana-3` (1K) | Immediate visual endorsement before sharing |
-| Deterministic card palette & sprite slicing | Live (Vercel, `sharp`) | Pure code ($0) | <20 ms, zero LLM cost, WCAG contrast guaranteed |
+| Multilingual interview (Steps 1 to 3) | Live (App Hosting / Cloud Run) | `gemini-helium` or `gemini-4-neon` | Instant interactive quality; satisfies runtime Gemini rule |
+| Scene & sprite prompt draft + time/place parse | Live (App Hosting / Cloud Run) | `gemini-helium` | User edits prompts before painting |
+| Keepsake card + `3x2` sprite sheet painting | Live (App Hosting / Cloud Run) | `gemini-nano-banana-3` (1K) | Immediate visual endorsement before sharing |
+| Deterministic card palette & sprite slicing | Live (App Hosting / Cloud Run, `sharp`) | Pure code ($0) | <20 ms, zero LLM cost, WCAG contrast guaranteed |
 | Pre-publish safety / spam / PII screening | Async Worker (or on-demand API) | Subscription worker -> Gemini API fallback | Offloads async tokens; feeds `/admin/review` |
 | 5-language public translations (`en/zh-Hans/es/ja/fr`) | Async Worker (or on-demand API) | Subscription worker -> Gemini API fallback | High-quality translations without bloating live API spend |
 | Multimodal embeddings & future atlas interpretations | Async Worker / Publish hook | `gemini-embedding-2` + Python/TS | Additive `interpretations` layer |
@@ -124,7 +124,7 @@ flowchart LR
 ## 5. Security Architecture (3 Pillars)
 
 1. **Account & Dependency Protection:**
-   - Strictly scoped credentials: R2 token restricted to project buckets only; Gemini API key server-side only (never `NEXT_PUBLIC_`); Firebase Admin service account scoped to this project; MFA enabled on Vercel, Firebase, Cloudflare, and Google Cloud.
+   - Strictly scoped credentials: R2 token restricted to project buckets only; Gemini API key server-side only (never `NEXT_PUBLIC_`); Firebase Admin service account scoped to this project; `apphosting.yaml` sets explicit `maxInstances` cap + Cloud Billing alerts; MFA enabled on Firebase, Cloudflare, and Google Cloud.
    - Signed webhooks (`X-MM-Signature` HMAC-SHA256) on `REVIEW_WEBHOOK_URL`.
 2. **Public Repo Hygiene:**
    - Automated check (`npm run check`) + CI check blocking `.env` files, API key patterns, private URLs/paths, internal bot names, and em dashes before push.
@@ -143,7 +143,7 @@ flowchart LR
    - **Uptake & spread:** Daily contributions, referrer/UTM breakdown, and invite-tree leaderboard (which invite codes / shared card links brought in new contributors).
    - **Bounce funnel:** Landed -> started -> vision -> memories (1 to 4) -> 2027 wish -> edited prompt -> painted -> endorsed -> submitted public vs kept private.
    - **Craft signals:** Prompt-edit rate and art-endorsement rate.
-   - **Spend & runway projections:** Live daily Gemini/Nano Banana spend + simple projection curves showing estimated days remaining against configured free tiers and credit budgets (Gemini credits, Firestore reads/writes, R2 storage, Vercel usage), with automated webhook alerts at 50%, 80%, and 100%.
+   - **Spend & runway projections:** Live daily Gemini/Nano Banana spend + simple projection curves showing estimated days remaining against configured free tiers and credit budgets (Gemini credits, Firestore reads/writes, R2 storage, Firebase App Hosting / Cloud Run monthly free allowances), with automated webhook alerts at 50%, 80%, and 100%.
 
 ### Legal & Privacy Endpoints & Pages
 - `/privacy` and `/terms`: plain-English privacy notice, Gemini API paid-tier data handling disclosure, async processor disclosure, revocable non-exclusive licence terms, contact/takedown instructions.
@@ -171,7 +171,7 @@ flowchart LR
 
 | Assumption in v1 | Where it holds | Upgrade seam if exceeded |
 | --- | --- | --- |
-| Firestore as primary DB (co-located with Vercel, always warm, zero cold-start) | Up to thousands of users, public atlas on R2 CDN, small friend circles (<= 30 friends) | Swap `src/server/store/` adapter to serverless Postgres (Neon via Vercel Marketplace) + 1 migration script; zero domain/UI rewrite |
+| Firestore as primary DB (co-located with Firebase App Hosting / Cloud Run, always warm, zero cold-start) | Up to thousands of users, public atlas on R2 CDN, small friend circles (<= 30 friends) | Swap `src/server/store/` adapter to serverless Postgres (e.g. Neon or Cloud SQL) + 1 migration script; zero domain/UI rewrite |
 | Compiled `atlas/v1/snapshot.json` on R2 | Up to ~5,000 to 10,000 public pins (~2 to 4 MB gzipped) | Split into per-plane / geographic tile chunks (`atlas/v1/{plane}/{tile}.json`) on R2 |
 | Invite-only personal codes during testing | Initial friends & family population wave | Flip `config/runtime.launchMode` to `'open_guest'` (zero redeploy) before hackathon judging |
 | BYOK for repaints & Memory #5+ art | Hackathon window (no paywall allowed) | Swap or pair with optional payment/tip checkout post-judging (or if organizer Q&A approves) |
