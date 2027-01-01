@@ -1,7 +1,9 @@
 {
   "name": "meaning-machine",
   "private": true,
-  "engines": { "node": ">=22.14" },
+  "engines": {
+    "node": ">=22.14"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
