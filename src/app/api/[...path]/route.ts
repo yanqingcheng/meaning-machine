@@ -262,6 +262,13 @@ async function handle(r: Request) {
   }
   await store.atomic((tx) => requireAccount(tx, uid));
   if (route === "GET invites") return json((await account(uid)).invites);
+  if (route === "POST progress") {
+    const { event } = z
+      .strictObject({ event: z.enum(["vision", "memories", "wish"]) })
+      .parse(await body());
+    await track([event]);
+    return json({ ok: true });
+  }
   if (route === "POST me/recovery") {
     ensure(!user.google);
     return json({ token: await issue(uid) });

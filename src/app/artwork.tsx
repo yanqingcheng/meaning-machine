@@ -8,15 +8,22 @@ import { api, useTask, type View } from "./client";
 export function Check({
   children,
   checked,
+  disabled,
   set,
 }: {
   children: ReactNode;
   checked: boolean;
+  disabled?: boolean;
   set: (value: boolean) => void;
 }) {
   return (
     <label className="check">
-      <input type="checkbox" checked={checked} onChange={(e) => set(e.target.checked)} />
+      <input
+        type="checkbox"
+        disabled={disabled}
+        checked={checked}
+        onChange={(e) => set(e.target.checked)}
+      />
       {children}
     </label>
   );
@@ -92,6 +99,13 @@ export function Artwork({
     [name, attribute] = useState("");
   const { busy, run, notice } = useTask(),
     [message, say] = useState("");
+  const [loaded, markLoaded] = useState<Record<string, boolean>>({});
+  const preview = (key: string) => ({
+    src: links[key],
+    onLoad: () => markLoaded((prev) => ({ ...prev, [key]: true })),
+    onError: () => say("This preview could not load. Refresh to view it before sharing."),
+  });
+  const currentCard = card?.versions[version ?? 0]?.r2Key;
   const ready = sheet?.status === "ready" && (!card || card.status === "ready"),
     started = !!(card?.versions.length || sheet?.sheetR2Key);
   const modify = (i: number, p: Partial<(typeof items)[number]>) =>
@@ -209,7 +223,7 @@ export function Artwork({
           {card && (
             <>
               <h2>{w.card}</h2>
-              <img className="art" alt={w.card} src={links[card.versions[version ?? 0].r2Key]} />
+              <img className="art" alt={w.card} {...preview(currentCard!)} />
               {card.versions.length > 1 && (
                 <select
                   aria-label="Card version"
@@ -249,6 +263,7 @@ export function Artwork({
               {card && (
                 <>
                   <Check
+                    disabled={!loaded[currentCard!]}
                     checked={cardOK}
                     set={(v) => {
                       ok(v);
@@ -268,7 +283,7 @@ export function Artwork({
           )}
           {entries.map((e) => (
             <article className="review" key={e.id}>
-              <img className="charm" src={links[e.sprite.r2Key!]} alt={w.sprite} />
+              <img className="charm" {...preview(e.sprite.r2Key!)} alt={w.sprite} />
               <div>
                 <h3>{w[e.kind]}</h3>
                 <p dir="auto" className="verbatim">
@@ -279,6 +294,7 @@ export function Artwork({
                 </small>
                 {share && (
                   <Check
+                    disabled={!loaded[e.sprite.r2Key!]}
                     checked={sprites.includes(e.id)}
                     set={(v) => endorse(v ? [...sprites, e.id] : sprites.filter((k) => k !== e.id))}
                   >
@@ -286,10 +302,11 @@ export function Artwork({
                   </Check>
                 )}
                 {e.media.map((m) => (
-                  <img key={m.id} src={links[m.r2Key]} className="photo" alt="Uploaded" />
+                  <img key={m.id} {...preview(m.r2Key)} className="photo" alt="Uploaded" />
                 ))}
                 {share && sprites.includes(e.id) && !!e.media.length && (
                   <Check
+                    disabled={!loaded[e.media[0].r2Key]}
                     checked={photos.includes(e.id)}
                     set={(v) => include(v ? [...photos, e.id] : photos.filter((k) => k !== e.id))}
                   >

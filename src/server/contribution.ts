@@ -187,16 +187,7 @@ export async function create(uid: string, { items, lang }: z.infer<typeof draftS
     tx.put("contributors", uid, u);
     save(tx, bundle);
   });
-  await track(
-    later
-      ? ["later"]
-      : [
-          "vision",
-          "memories",
-          "memories:" + n,
-          ...(entries.some((e) => e.kind === "wish_2027") ? ["wish"] : []),
-        ],
-  );
+  await track(later ? ["later"] : ["drafted", "memories:" + n]);
   return bundle;
 }
 export const editSchema = z.strictObject({

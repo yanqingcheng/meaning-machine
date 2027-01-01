@@ -1,6 +1,6 @@
 "use client";
 import { controls } from "../../domain/words";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Footer, Header, api, session, useLanguage, useTask, type View } from "../client";
 import { Check, Place, Artwork } from "../artwork";
 import { anchors } from "../../domain/words";
@@ -29,11 +29,19 @@ export default function Contribute() {
   const [age, confirm] = useState(false),
     [code, enter] = useState(""),
     [mode, gate] = useState("");
+  const recorded = useRef(new Set<string>());
+  function milestone(event: string) {
+    if (recorded.current.has(event)) return;
+    recorded.current.add(event);
+    void api(event === "landed" ? "landed" : "progress", { event }).catch(() =>
+      recorded.current.delete(event),
+    );
+  }
   useEffect(() => {
     enter(new URLSearchParams(location.search).get("invite") || "");
     void run(async () => {
       gate((await session()).mode);
-      await api("landed", {});
+      milestone("landed");
     });
   }, []);
   const update = (item: Item, patch: Partial<Item>) =>
@@ -184,7 +192,15 @@ export default function Contribute() {
                       {w.skip}
                     </button>
                   )}
-                  <button disabled={step !== 3 && !current.every(filled)} onClick={() => go(step + 1)}>
+                  <button
+                    disabled={step !== 3 && !current.every(filled)}
+                    onClick={() => {
+                      if (step === 1) milestone("vision");
+                      if (step === 2) milestone("memories");
+                      if (step === 3 && filled(current[0])) milestone("wish");
+                      go(step + 1);
+                    }}
+                  >
                     {w.next} {step === 1 ? "· " + w.memory : ""} →
                   </button>
                 </div>
