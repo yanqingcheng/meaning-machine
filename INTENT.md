@@ -48,7 +48,10 @@ From Qing's kickoff ([docs/OWNER-LOG.md](docs/OWNER-LOG.md), 2027-01-01 Part B):
 - **Preserve raw underlying material.** Fix a clean underlying data format early so real contributions can be collected quickly without baking one interpretation or visualization into the schema. Derived connections and interpretations must be revisitable and additive over time.
 - **Meaningful sharing control.** Keep private collections cleanly separated from public contributions; design from day one for privacy (personal memories, locations, other people in stories/photos), safety/moderation (without flattening diverse visions of a good life), spam/abuse, and API cost protection.
 - **Interactive app must be self-contained and publicly accessible.** Background analysis may be iterated separately, but the live interactive experience must not depend on any local machine.
-- **Delivery order.** Ship a genuinely worthwhile public contribution experience early so real data flows in during the hackathon window, then progressively layer richer collective and personal visualizations on top of real contributions.
+- **Delivery order.** Ship a genuinely worthwhile public contribution experience early so real data flows in during the hackathon window, then progressively layer richer collective and personal visualizations on top of real contributions. Sequence for the initial launch (`docs/OWNER-LOG.md`, 2027-01-01): (1) agree interview template and data format, (2) system-level design, (3) initial personal view and initial atlas view, (4) implement and launch to friends and family to start populating the map.
+- **Keep Meaning Atlas and Personal Meaning Machine views separate** (`docs/OWNER-LOG.md`, 2027-01-01). Start the initial atlas view basic and universal, built to add more interpretation progressively over time.
+- **Review-gate public atlas updates** (`docs/OWNER-LOG.md`, 2027-01-01). Automate screening as much as possible, with an easy way to run final approvals past Qing before contributions appear on the public atlas.
+- **Start the personal view simple and beautiful** (`docs/OWNER-LOG.md`, 2027-01-01): a gorgeous page showing the contributor's stories, words, and card, exploring card-derived colour theming (without heavy extra LLM usage).
 
 ---
 
@@ -57,10 +60,11 @@ From Qing's kickoff ([docs/OWNER-LOG.md](docs/OWNER-LOG.md), 2027-01-01 Part B):
 `[Editorial: Items Qing floated to explore or marked as working choices open to challenge.]`
 
 - **Bibliography in `README.md`:** Citing Mark Lippmann, Marie Kondo, David Chapman, and other key sources (initial draft added to `README.md` for Qing's review).
-- **Personal visual lenses:** Which ideas from the earlier Meaning Machine prototypes (Forest, Tapestry, Cosmos, temporal awareness, themes, significance, Meaning Mirror) are worth carrying forward in this build vs. deferring post-hackathon?
-- **Exact interview authorship:** Which exact opening questions Qing wants to write herself vs. quote verbatim from Mark Lippmann / Marie Kondo.
+- **Exact interview authorship:** Qing will riff from choice verbatim quotes from the primary sources (Mark Lippmann, Marie Kondo, David Chapman) to shape the interview questions.
+- **Collective resonance / non-resonance framing:** Qing wants to think more about how resonance and non-resonance should show up on the atlas; parked for now while starting with a basic, universal initial atlas view.
+- **Guest access vs. Google Sign-In:** Many contributors may want to stay anonymous; deciding the balance between guest access controls and optional Google Sign-In.
+- **Longer-term personal view features:** Full personal visual lenses (Forest, Tapestry, Cosmos, temporal awareness, themes, significance, Meaning Mirror) are TBD after the simple, beautiful initial personal page.
 - **Working technical stack (open to challenge):** TypeScript, React, Next.js on Vercel; Firebase Auth and Firestore; Cloudflare R2 for media/static assets; Gemini Helium or Neon for interviews; Gemini embeddings (`gemini-embedding-2`) and other Gemini models for interpretation; Nano Banana 3 (`gemini-nano-banana-3`) for illustration; Python for offline/background analysis where appropriate.
-- **Pre-publication moderation posture:** Automated safety gate + rapid takedown vs. human approval queue (especially for user-uploaded photographs).
 
 ---
 
@@ -69,27 +73,29 @@ From Qing's kickoff ([docs/OWNER-LOG.md](docs/OWNER-LOG.md), 2027-01-01 Part B):
 `[Editorial: Everything in this section is a provisional proposal for Qing to approve, revise, or reject.]`
 
 ### 4.1 Essential user journeys
-1. **Contribute (3 to 5 minutes, guest-first with optional account claim):**
+1. **Contribute (3 to 5 minutes, guest/anon-friendly with optional Google sign-in):**
    - Short human-authored opening question on your "normal ideal day" -> at most 1 to 2 brief, concrete sensory follow-ups from Gemini (with instant "Move on / Done" escape hatch).
-   - One lived moment that resonates with (or complicates) that vision -> story, photo, or both -> honest approximate time and coarse place.
-   - Review your exact verbatim words (never rewritten by AI), choose granular visibility (private vs. public; photo private-only vs. public; display name vs. anonymous; coarse location level).
-   - Receive your bespoke gouache keepsake card + immediately see **2 to 3 cross-distance resonances** and **1 to 2 contrasting frames** on the global atlas.
-2. **Explore the Collective Atlas (no login required):**
-   - Space/time world map in the *Poems Atlas* lineage: dark luminous world, one light per contribution, original scripts/languages first (with clearly labelled plain-English reading sense where needed), honest time/place precision, and **Wander** (drawing places evenly so rare corners of the world aren't drowned out).
-   - **Your Frame as Vantage Point:** Anchor the atlas on your own (or any selected) entry to inspect both unexpected cross-cultural/cross-time echoes and radically different good lives, plus an **Aspiration vs. Lived Moment** comparison view.
-3. **Return to Your Personal Meaning Machine:**
-   - Lightweight Firebase Auth (Google / email link) to claim your first contribution and return for 30-second memory capture, "handle with care" flagging, user-owned threads, temporal slicing (seasons/years), and a quiet Meaning Mirror once you have 3+ memories.
+   - One lived moment that resonates with that vision -> story, photo, or both -> honest approximate time and coarse place.
+   - Review your exact verbatim words (never rewritten by AI), choose granular visibility (private vs. public; photo private-only vs. public; anonymous by default or optional display name; coarse location level).
+   - Receive your bespoke gouache keepsake card immediately on your personal page; if opted in for the public atlas, it enters the review queue (automated pre-screen + quick one-tap approval by Qing).
+2. **Initial Personal Meaning Machine View (separate from the Atlas):**
+   - A quiet, gorgeous keepsake page displaying the contributor's own vision, lived moments, photos, and bespoke gouache card, dynamically tinted using **deterministic pixel-extracted palette colours** from their card ($0 extra LLM cost, automatic WCAG contrast pairing).
+   - Ability to return and add more memories over time.
+3. **Initial Meaning Atlas View (separate from the Personal View, no login required):**
+   - Basic, universal space/time world map in the *Poems Atlas* lineage: dark luminous world, one light per approved public contribution, original languages/scripts first (with clearly labelled plain-English reading sense where needed), honest time/place precision, and **Wander** (drawing places evenly).
+   - Built so richer interpretive layers (cross-cultural resonance/contrast threads, aspiration-vs-lived-moment lenses, etc.) can be added incrementally once real contributions are flowing.
 
 ### 4.2 Anti-homogenization & interview guardrails
 - **Human-written anchor questions, bounded AI follow-ups:** Gemini never opens with generic therapy prompts, never praises or psychoanalyzes ("What a beautiful reflection!"), never summarizes the user into generic values ("So you value connection!"), and never nudges solitary or non-normative frames toward normative ones. Max 1 to 2 short sentences per AI turn.
 - **No fixed global taxonomy:** Never force public entries into 5 universal categories. Instead, use multimodal embeddings (`gemini-embedding-2`) to surface pairwise **resonances** (specific concrete textures shared across distance) and **contrasts** (distinct, equally vivid frames standing side by side).
 
 ### 4.3 Data & sharing model (Raw vs. Public Projection vs. Derived Interpretations)
+See [docs/DATA-MODEL.md](docs/DATA-MODEL.md) for the full provisional schema proposal. Key principles:
 - Keep **raw user records** (`visions`, `memories`, `media`) untouched by AI rewrites.
 - Store **honest time** (`timeOriginalText`, `timeStart`, `timeEnd`, `timePrecision`) and **honest coarse place** (`placeOriginalText`, `publicPlaceLabel`, `lat`, `lng`, `geoPrecision`, `geoPrecisionKm`).
 - **Strip EXIF/GPS metadata server-side** on every uploaded photo before saving to R2.
-- Separate **`public_entries`** as an explicit moderated projection containing only consented public fields, so private memories, private photos, and raw transcripts can never leak into public queries.
-- Keep **`illustrations`** and **`interpretations`** (embeddings, plain-language sense, resonance/contrast edges, moderation checks) in versioned append-only records so new lenses can be added without migrating raw data.
+- Separate **`public_entries`** as an explicit review-gated projection containing only approved, consented public fields, so private memories, private photos, and raw transcripts can never leak into public queries.
+- Keep **`cards`** (with deterministic extracted colour palettes) and **`interpretations`** (embeddings, plain-language sense, moderation notes, future lenses) in versioned append-only records so new lenses can be added without migrating raw data.
 
 ### 4.4 Architecture, cost control, and abuse prevention
 - **Validate the working stack** (Next.js/Vercel + Firebase Auth/Firestore + Cloudflare R2 + Gemini APIs), with one key scale safeguard: compile the **public atlas read bundle** into CDN-cached static JSON on Cloudflare R2 (refreshed on publish) so viral browsing costs **$0 in Firestore reads and $0 in R2 egress**.

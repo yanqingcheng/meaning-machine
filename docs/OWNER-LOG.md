@@ -221,3 +221,22 @@ Conventions:
 
 > oh don't quote anything verbatim from the earlier meaning machine it's all early claude lol
 
+---
+
+## 2027-01-01 - Replies on the 5 Product Forks and Launch Sequence
+
+`[Editorial: Context - Qing's answers to the 5 product forks: (1) interview anchor questions, (2) resonance/contrast vs. basic atlas view, (3) moderation posture Option A vs. Option B, (4) guest access vs. Google Sign-In, (5) personal view scope for Jan 10, plus her goal and order of operations for today.]`
+
+> 1 can you show me some choice quotes the source materials and I'll riff from there?
+>
+> 2 hmm, I'm not sure - I'll need to think about this. for now we can go for something basic and universal (and keep the meaning atlas view and the personal meaning machine view separate) - the point is to add more interpretation
+>
+> 3. B i think review-gate the atlas updates. we can still make it mostly automated but we find ways to run final approvals past me easily
+>
+> 4. how easy would it be to control guest access? and how easy is it to add Google sign in? lots of people might want to stay anon
+>
+> 5. TBD - right now we cam start with something simple and beautiful, since I'm not expecting most people to upload that many memories. Just a gorgeous page that shows their stories and words and card and maybe uses colours from their card (idk if we can make dynamic pages like that without using too much more LLM)
+>
+> but yeah, for today my first goal is to get the interview template/data format agreed, and then figure out the system level design. then we can come up with the initial personal view and the initial atlas view. Once we have implemented these then we can launch to friends and family to start populating the map
+
+
