@@ -13,9 +13,11 @@ import {
   matches,
   invite,
   notify,
+  recordFailure,
   requireAccount,
 } from "../../../server/auth";
-import { today, track, limit } from "../../../server/auth/budget";
+import { limit } from "../../../server/auth/budget";
+import { track, telemetry } from "../../../server/telemetry";
 import {
   id,
   ask,
@@ -49,7 +51,14 @@ export const dynamic = "force-dynamic";
 const json = (data: unknown, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 const budget = z.number().int().min(0).max(100000);
+const pause = z.strictObject({
+  control: z.enum(["generationPaused", "contributionsPaused", "publishingPaused"]),
+  paused: z.boolean(),
+});
 const settings = z.strictObject({
+  generationPaused: z.boolean().optional(),
+  contributionsPaused: z.boolean().optional(),
+  publishingPaused: z.boolean().optional(),
   dailyInterviewBudget: budget,
   dailyCardBudget: budget,
   dailySpriteSheetBudget: budget,
@@ -257,21 +266,28 @@ async function handle(r: Request) {
         "Guest painting stays open through judging.",
         409,
       );
-      await store.atomic(async (tx) => tx.put("config", "runtime", next));
-      return json(next);
+      // Saving an old settings form must never undo an emergency stop.
+      return json(await store.atomic(async (tx) => {
+        const current = await config(tx);
+        const updated = {
+          ...next,
+          generationPaused: current.generationPaused ?? false,
+          contributionsPaused: current.contributionsPaused ?? false,
+          publishingPaused: current.publishingPaused ?? false,
+        };
+        tx.put("config", "runtime", updated);
+        return updated;
+      }));
     }
-    if (route === "GET admin/telemetry") {
-      const day = today();
-      return json({
-        config: await config(store),
-        googleGateAvailable: googleGateAvailable(),
-        day,
-        days: await store.list("telemetry_daily"),
-        usage: await Promise.all(
-          ["card", "sheet", "interview"].map((k) => store.get("usage_daily", day + "-" + k)),
-        ),
-      });
+    if (route === "POST admin/pause") {
+      const { control, paused } = pause.parse(await body());
+      return json(await store.atomic(async (tx) => {
+        const updated = { ...await config(tx), [control]: paused };
+        tx.put("config", "runtime", updated);
+        return updated;
+      }));
     }
+    if (route === "GET admin/telemetry") return json(await telemetry());
     throw new Failure("Unknown route", 404);
   }
   if (route === "GET me" || route === "GET me/export") {
@@ -292,6 +308,9 @@ async function handle(r: Request) {
   }
   await store.atomic((tx) => requireAccount(tx, uid));
   if (route === "GET invites") return json((await account(uid)).invites);
+  if (["POST interview/turn", "POST media/upload", "POST draft", "POST me/memories",
+    "PATCH draft", "POST progress"].includes(route))
+    ensure(!(await config(store)).contributionsPaused, "Contributions are paused");
   if (route === "POST progress") {
     const { event } = z
       .strictObject({ event: z.enum(["vision", "memories", "wish"]) })
@@ -357,9 +376,12 @@ async function api(r: Request) {
   try {
     return await handle(r);
   } catch (e) {
-    if (e instanceof Failure) return json({ error: e.message }, e.status);
+    if (e instanceof Failure && e.status < 500) return json({ error: e.message }, e.status);
     if (e instanceof z.ZodError || e instanceof SyntaxError)
       return json({ error: "Check the submitted fields" }, 400);
+    const path = new URL(r.url).pathname;
+    if (path !== "/api/paint") await recordFailure("server");
+    if (e instanceof Failure) return json({ error: e.message }, e.status);
     return json({ error: "Request could not be completed. Refresh and try again." }, 500);
   }
 }

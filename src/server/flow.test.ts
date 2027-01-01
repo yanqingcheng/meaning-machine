@@ -409,7 +409,11 @@ it("preserves the free reservation after a timeout but supports a private save a
   const paint = vi.spyOn(gemini, "paint").mockRejectedValueOnce(new Error("Timeout"));
   const input = { id, kind: "card", idempotencyKey: "first", revision: b.contribution.revision };
   try {
+    const { today } = await import("./telemetry");
+    const errors = async () => (await store.get("telemetry_daily", today()))?.counts["error:paint"] ?? 0;
+    const before = await errors();
     await expect(api("paint", input, token)).rejects.toThrow("outcome unknown");
+    expect(await errors()).toBe(before + 1);
     b = await api("paint", input, token);
     expect(b.card?.status).toBe("outcome_unknown");
     expect(paint).toHaveBeenCalledTimes(1);
@@ -435,4 +439,77 @@ it("preserves the free reservation after a timeout but supports a private save a
   expect(b.card?.status).toBe("ready");
   expect(b.card?.versions[0].fundingSource).toBe("byok");
   expect((await api("me", undefined, token)).user.stats.cardsGeneratedCount).toBe(1);
+});
+
+it("keeps emergency stops independent of stale forms, budgets, BYOK and withdrawals", async () => {
+  const owner = demoToken(), guest = demoToken();
+  const pause = (control: string, paused: boolean) =>
+    api("admin/pause", { control, paused }, owner);
+  const stats = () => api("admin/telemetry", undefined, owner);
+  const baseline = await stats();
+  const session = { age: true, lang: "en", source: "direct", code: "" };
+  await expect(api("admin/pause", { control: "launchMode", paused: true }, owner)).rejects.toThrow("400");
+  await expect(api("admin/telemetry", undefined, "invalid")).rejects.toThrow("401");
+  try {
+    await pause("contributionsPaused", true);
+    await pause("generationPaused", true);
+    const saved = await api("admin/config", baseline.config, owner);
+    expect(saved).toMatchObject({ contributionsPaused: true, generationPaused: true });
+    await expect(api("session", session, guest)).rejects.toThrow("Contributions are paused");
+    await pause("contributionsPaused", false);
+    await api("session", session, guest);
+    const draft = {
+      lang: "en",
+      items: [
+        { slot: "ideal", text: "Forest canopy", where: "", when: "" },
+        { slot: "memory0", text: "Bluebells", where: "", when: "" },
+      ],
+    };
+    await expect(api("draft", draft, guest)).rejects.toThrow("Generation is paused");
+    expect((await stats()).usage).toEqual(baseline.usage);
+    await pause("generationPaused", false);
+    let b: Bundle = await api("draft", draft, guest);
+    const id = b.contribution.id;
+    const paint = (kind: string, key = "") => api("paint", {
+      id, kind, revision: b.contribution.revision, idempotencyKey: kind,
+    }, guest, "POST", key);
+    await pause("generationPaused", true);
+    await expect(paint("sheet", "transient")).rejects.toThrow("Generation is paused");
+    await pause("generationPaused", false);
+    b = await paint("card");
+    b = await paint("sheet", "transient");
+    const sharing = {
+      id, revision: b.contribution.revision, public: true, rights: true, name: "",
+      sprites: [b.entries[0].id], photos: [], cardOK: false, includeCard: false,
+    };
+    await pause("contributionsPaused", true);
+    await expect(api("visibility", sharing, guest)).rejects.toThrow("Contributions are paused");
+    await pause("contributionsPaused", false);
+    b = await api("submit", sharing, guest);
+    const review = (action: string, revision = b.contribution.revision) =>
+      api("admin/review/" + id, { action, revision, holdPhoto: false }, owner);
+    await pause("generationPaused", true);
+    await expect(review("screen")).rejects.toThrow("Generation is paused");
+    expect((await stats()).queue.pending_screening).toBe(baseline.queue.pending_screening + 1);
+    await pause("generationPaused", false);
+    await review("screen");
+    await pause("publishingPaused", true);
+    const fresh = await load(store, id);
+    await expect(review("approved", fresh.contribution.revision)).rejects.toThrow("Publishing is paused");
+    const result = await stats();
+    expect(result.queue.pending_review).toBe(baseline.queue.pending_review + 1);
+    expect(result.webhookReady).toBe(false);
+    expect(JSON.stringify(result)).not.toContain("transient");
+    const day = result.days.find((d: { day: string }) => d.day === result.day);
+    expect(day.updatedAt).toBeLessThanOrEqual(result.fetchedAt);
+    expect(day.counts["byok:sheet"]).toBeGreaterThan(0);
+    await pause("publishingPaused", false);
+    await review("approved", fresh.contribution.revision);
+    await pause("publishingPaused", true);
+    const live = await load(store, id);
+    await api("unpublish", { id, revision: live.contribution.revision }, guest);
+    expect(await store.get("public_entries", live.entries[0].publicId)).toBeNull();
+  } finally {
+    await store.atomic(async (tx) => tx.put("config", "runtime", baseline.config));
+  }
 });

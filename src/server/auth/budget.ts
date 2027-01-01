@@ -1,7 +1,8 @@
 import { config, ensure, store, type Tx } from "../store";
 import { notify, sign } from ".";
+import { today, track } from "../telemetry";
 export type Cost = "card" | "sheet" | "interview";
-export const today = () => new Date().toISOString().slice(0, 10);
+
 export async function limit(r: Request, uid?: string) {
   const ip = r.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || "unknown";
   const window = Math.floor(Date.now() / 60000);
@@ -17,6 +18,7 @@ export async function limit(r: Request, uid?: string) {
 }
 export async function reserve(tx: Tx, kind: Cost, day: string, refund = false) {
   const cfg = await config(tx);
+  ensure(refund || !cfg.generationPaused, "Generation is paused");
   const max = {
     card: cfg.dailyCardBudget,
     sheet: cfg.dailySpriteSheetBudget,
@@ -28,19 +30,6 @@ export async function reserve(tx: Tx, kind: Cost, day: string, refund = false) {
   const count = Math.max(0, old + (refund ? -1 : 1));
   tx.put("usage_daily", id, { id, count });
   return { count, max };
-}
-export async function track(events: string[], usd = 0, day = today(), tokens = 0) {
-  await store.atomic(async (tx) => {
-    const row = (await tx.get("telemetry_daily", day)) ?? {
-      day,
-      counts: {} as Record<string, number>,
-      estimatedUsd: 0,
-    };
-    for (const k of events) row.counts[k] = (row.counts[k] ?? 0) + 1;
-    if (tokens) row.counts.tokens = (row.counts.tokens ?? 0) + tokens;
-    row.estimatedUsd += usd;
-    tx.put("telemetry_daily", day, row);
-  });
 }
 export async function spend(
   kind: Cost,

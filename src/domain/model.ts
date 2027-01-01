@@ -275,8 +275,31 @@ export type Invite = {
   revoked: boolean;
   createdAt: number;
 };
-export type TelemetryDaily = { day: string; counts: Record<string, number>; estimatedUsd: number };
+export type TelemetryDaily = {
+  day: string;
+  updatedAt?: number;
+  counts: Record<string, number>;
+  estimatedUsd: number;
+};
+export type AdminTelemetry = {
+  config: RuntimeConfig;
+  googleGateAvailable: boolean;
+  day: string;
+  days: TelemetryDaily[];
+  usage: ({ count: number } | null)[];
+  fetchedAt: number;
+  webhookReady: boolean;
+  queue: { pending_screening: number; pending_review: number; held: number; reports: number };
+  monthlyGeminiGbp?: number;
+  projectAlertGbp?: number;
+  sharedCreditGbp?: number;
+  gbpPerUsd?: number;
+  sharedCreditAsOf?: string;
+};
 export type RuntimeConfig = {
+  generationPaused?: boolean;
+  contributionsPaused?: boolean;
+  publishingPaused?: boolean;
   launchMode: "invite_only" | "open_guest" | "google_required_for_card";
   dailyCardBudget: number;
   dailySpriteSheetBudget: number;

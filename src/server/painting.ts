@@ -4,8 +4,9 @@ import type { Bundle } from "../domain/model";
 import { prompt } from "../domain/prompts";
 import { id } from "./contribution";
 import { ensure, Failure, load, save, store, config } from "./store";
-import { random, requireAccount, type User } from "./auth";
-import { reserve, spend, today, track } from "./auth/budget";
+import { random, recordFailure, requireAccount, type User } from "./auth";
+import { reserve, spend } from "./auth/budget";
+import { today, track } from "./telemetry";
 import { imageModel, paint, screenSubjects } from "./gemini";
 import { cardFiles, put, remove, split } from "./media";
 export const paintSchema = z.strictObject({
@@ -28,6 +29,8 @@ export async function render(user: User, input: z.infer<typeof paintSchema>, key
     ensure(c.revision === revision && a.status !== "generating", "Reload your artwork first");
     const u = await requireAccount(tx, uid),
       cfg = await config(tx);
+    ensure(!cfg.contributionsPaused, "Contributions are paused");
+    ensure(!cfg.generationPaused, "Generation is paused");
     const field =
       kind === "card" ? ("cardsGeneratedCount" as const) : ("spriteSheetsGeneratedCount" as const);
     if (free) {
@@ -53,7 +56,7 @@ export async function render(user: User, input: z.infer<typeof paintSchema>, key
     if (usage === false) {
       a.status = paintState(a.status, "queued_budget");
       save(tx, b);
-      return { b };
+      return { b, queued: true };
     }
     if (free) {
       u.stats[field]++;
@@ -64,6 +67,7 @@ export async function render(user: User, input: z.infer<typeof paintSchema>, key
     save(tx, b);
     return { b, usage, subjects, field };
   });
+  if (begin.queued) await track(["queued:" + kind]);
   if (!begin.subjects) return begin.b;
   const { subjects, usage, field } = begin,
     paths: string[] = [];
@@ -140,6 +144,7 @@ export async function render(user: User, input: z.infer<typeof paintSchema>, key
     });
     paths.length = 0;
     if (usage) await spend(kind, usage, 0.0336, day);
+    else await track(["byok:" + kind]);
     if (kind === "sheet")
       await track([
         "painted",
@@ -170,7 +175,7 @@ export async function render(user: User, input: z.infer<typeof paintSchema>, key
       save(tx, b);
     });
     await Promise.all(paths.map(remove));
-    await track(["paintErrors"], free && ambiguous ? 0.0336 : 0);
+    await recordFailure("paint", free && ambiguous ? 0.0336 : 0);
     throw err instanceof Failure
       ? err
       : new Failure(

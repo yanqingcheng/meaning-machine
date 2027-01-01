@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { config, ensure, identity, local, store, type Tx } from "../store";
+import { track, webhookReady } from "../telemetry";
 import type { Invite, SiteLocale } from "../../domain/model";
 export const random = () => randomBytes(24).toString("hex");
 const state = globalThis as typeof globalThis & { mmSalt?: string };
@@ -90,16 +91,23 @@ export async function challenge(r: Request) {
 export async function notify(event: string, id: string) {
   const url = process.env.REVIEW_WEBHOOK_URL,
     key = process.env.REVIEW_WEBHOOK_SECRET;
-  if (local || !url || !key) return;
+  if (!webhookReady() || !url || !key) return;
   const body = JSON.stringify({ event, id, at: Date.now() });
   const signature = createHmac("sha256", key).update(body).digest("hex");
-  await fetch(url, {
+  const response = await fetch(url, {
     method: "POST",
     body,
     headers: { "Content-Type": "application/json", "X-MM-Signature": signature },
     signal: AbortSignal.timeout(5000),
     redirect: "error",
   }).catch(() => null);
+  if (!response?.ok) await track(["error:webhook"]).catch(() => {});
+}
+export async function recordFailure(kind: "paint" | "screening" | "server", usd = 0) {
+  const event = "error:" + kind;
+  // Telemetry must not mask the original error or include request data.
+  const counts = await track([event], usd).catch(() => null);
+  if (counts && [1, 10, 100].includes(counts[event])) await notify(event, String(counts[event]));
 }
 export function invite(uid: string): Invite {
   return {
@@ -125,6 +133,7 @@ export async function start(user: User, code: string, lang: SiteLocale, source: 
       return false;
     }
     const cfg = await config(tx);
+    ensure(!cfg.contributionsPaused, "Contributions are paused");
     const candidate = /^[a-zA-Z0-9_-]{1,100}$/.test(code) ? await tx.get("invites", code) : null;
     const ticket =
       candidate && !candidate.revoked && candidate.usesCount < candidate.maxUses ? candidate : null;

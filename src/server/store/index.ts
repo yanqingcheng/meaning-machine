@@ -55,6 +55,7 @@ export interface Tx extends Pick<Reader, "get"> {
   remove(table: Table, id: string): void;
 }
 export interface Store extends Reader {
+  count<T extends Table>(table: T, field: keyof Collections[T] & string, value: string): Promise<number>;
   atomic<T>(fn: (tx: Tx) => Promise<T>): Promise<T>;
 }
 
@@ -75,6 +76,9 @@ export function memoryStore(): Store {
   let last = Promise.resolve();
   return {
     ...reader,
+    async count(t, field, value) {
+      return (await reader.list(t, field, value)).length;
+    },
     atomic(fn) {
       const task = last.then(async () => {
         const writes: Array<() => void> = [];
@@ -120,6 +124,10 @@ function firestoreReader(tr?: import("firebase-admin/firestore").Transaction): R
 }
 export const firestoreStore: Store = {
   ...firestoreReader(),
+  async count(t, field, value) {
+    const query = getFirestore(app()).collection(t).where(field, "==", value);
+    return (await query.count().get()).data().count;
+  },
   atomic(fn) {
     const db = getFirestore(app());
     return db.runTransaction(async (tr) =>

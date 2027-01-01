@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { project, transition } from "../domain/policy";
-import { ensure, load, save, store, local, identity, type Tx } from "./store";
+import { config, ensure, load, save, store, local, identity, type Tx } from "./store";
 import { random, type User } from "./auth";
 import { publicUrl, publish, put, read, remove, purge, snapshotKey } from "./media";
 import { seed } from "./media/demo";
@@ -70,6 +70,7 @@ export async function decide(
   ensure(user.admin || action === "unpublished", "Owner only", 403);
   await publishing(async () => {
     const { b, group } = await store.atomic(async (tx) => {
+      if (action === "approved") ensure(!(await config(tx)).publishingPaused, "Publishing is paused");
       const b = await load(tx, cid, user.admin ? undefined : user.uid);
       const u = await tx.get("contributors", b.contribution.ownerUid);
       ensure(u);

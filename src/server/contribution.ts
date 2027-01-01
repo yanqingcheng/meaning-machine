@@ -5,7 +5,7 @@ import { anchors } from "../domain/words";
 import { place } from "../domain/places";
 import { config, ensure, load, save, store } from "./store";
 import { random, requireAccount } from "./auth";
-import { track } from "./auth/budget";
+import { track } from "./telemetry";
 import { draft, follow, subject } from "./gemini";
 import { read } from "./media";
 export const id = z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
@@ -282,6 +282,7 @@ export async function submit(uid: string, input: z.infer<typeof submitSchema>) {
     await requireAccount(tx, uid);
     const b = await load(tx, input.id, uid),
       { contribution: c, entries, card, sheet } = b;
+    if (input.public) ensure(!(await config(tx)).contributionsPaused, "Contributions are paused");
     const uncertain = sheet?.status === "outcome_unknown" || card?.status === "outcome_unknown";
     const complete = sheet?.status === "ready" && (!card || card.status === "ready");
     ensure(

@@ -5,7 +5,8 @@ import { interview, prompt, style } from "../../domain/prompts";
 import type { EntryKind, InterviewTurn, RuntimeConfig } from "../../domain/model";
 import { ensure, local } from "../store";
 import { demoPainting } from "../media/demo";
-import { textAllowance, track } from "../auth/budget";
+import { textAllowance } from "../auth/budget";
+import { track } from "../telemetry";
 export const imageModel = "gemini-nano-banana-3";
 export function isMock() {
   return process.env.GEMINI_MODE === "mock" && local;

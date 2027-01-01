@@ -2,8 +2,8 @@ import { z } from "zod";
 import { locales, type Bundle, type ReviewState } from "../domain/model";
 import { transition } from "../domain/policy";
 import { generate, isMock } from "./gemini";
-import { load, save, store, ensure } from "./store";
-import { notify } from "./auth";
+import { config, Failure, load, save, store, ensure } from "./store";
+import { notify, recordFailure } from "./auth";
 import { read } from "./media";
 const resultSchema = z.object({
   verdict: z.enum(["clean", "flag_pii", "flag_safety", "flag_spam"]),
@@ -20,6 +20,7 @@ export function submitted(b: Bundle) {
   return { entries, card };
 }
 export async function screen(id: string) {
+  ensure(!(await config(store)).generationPaused, "Generation is paused");
   const b = await store.atomic((tx) => load(tx, id)),
     { entries, card } = submitted(b);
   ensure(b.contribution.phase === "pending_screening" && entries.length);
@@ -88,11 +89,14 @@ export async function screen(id: string) {
   await notify("pending_review", id);
 }
 export async function processQueue() {
+  if ((await config(store)).generationPaused) return;
   const queue = await store.list("contributions", "phase", "pending_screening");
   for (const c of queue)
     try {
       await screen(c.id);
-    } catch {
+    } catch (error) {
+      if ((await config(store)).generationPaused) return;
+      if (!(error instanceof Failure && error.status < 500)) await recordFailure("screening");
       process.exitCode = 1;
       console.error("Screening failed. Item remains queued.");
     }
