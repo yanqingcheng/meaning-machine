@@ -297,6 +297,11 @@ Conventions:
 >
 > hmm, let's think about v1 of the meaning atlas too - I don't think cards go well onto an atlas. maybe you get two things - a personal card that incorporates all elements, and a little sprite sheet of sprites that represent your ideal and your memories separately, that then can be used as map pins?
 
+`[Editorial: Follow-up message seconds later.]`
+
+> do we want the pins to be clickable too? then each user will need a public profile
+
+
 
 
 
