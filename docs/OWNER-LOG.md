@@ -247,5 +247,14 @@ Conventions:
 
 > how about "What does a good life mean to you? Tell me about a normal day in your ideal life, in as much sensory detail and moment to moment clarity as you wish. It can be big, or intimate, commonplace or unusual, a full picture or a fragment - a good life in the most broad and ordinary sense, in your own words and from your own perspective. "
 
+---
+
+## 2027-01-01 - Draft Second Interview Prompt (Meaningful Memory)
+
+`[Editorial: Context - Qing wrote Anchor Prompt 2 for the lived-memory part of the interview, weaving in David Chapman's phrase "meaning is a quality, not a thing".]`
+
+> Tell me about a meaningful memory from your life, perhaps one that resonates with your vision of your ideal life. A meaningful memory doesn't have to be of a life defining moment - meaning is a quality, not a thing, and can come from the littlest daily rituals or the most beautiful grand experiences. Give as much detail as you like, in as subjective terms as you wish. Metaphors and analogies are as welcome as vivid descriptions.
+
+
 
 

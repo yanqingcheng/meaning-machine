@@ -1,6 +1,6 @@
 # Interview Template (Draft for Qing's Review)
 
-`[Status: Anchor Prompt 1 is Qing's draft (docs/OWNER-LOG.md, 2027-01-01). Anchor Prompt 2 options, follow-up rules, and flow mechanics are provisional team proposals awaiting Qing's review.]`
+`[Status: Anchor Prompts 1 and 2 are Qing's drafts (docs/OWNER-LOG.md, 2027-01-01). Follow-up rules and flow mechanics are provisional team proposals awaiting Qing's review.]`
 
 ## Design Goals
 
@@ -26,13 +26,11 @@
 
 ### Step 2: One Lived Moment That Resonates
 
-**Anchor Prompt 2 (3 plain drafts for Qing to pick or rewrite):**
-- **Option A:** "Now think of one real moment from your own life that touches that good life - even a small or ordinary one. You can tell the story, share a photograph, or both."
-- **Option B:** "Can you share one moment you have already lived that feels like a piece of that good life? A story, a photo, or both."
-- **Option C:** "Think of a real moment from your life, recent or long ago, that resonates with what you just described. It does not need to be a grand milestone. Share it as a story, a photo, or both."
+**Anchor Prompt 2 (Qing's draft):**
+> "Tell me about a meaningful memory from your life, perhaps one that resonates with your vision of your ideal life. A meaningful memory doesn't have to be of a life defining moment - meaning is a quality, not a thing, and can come from the littlest daily rituals or the most beautiful grand experiences. Give as much detail as you like, in as subjective terms as you wish. Metaphors and analogies are as welcome as vivid descriptions."
 
 **Input modes:**
-- Text only, photo only, or text + photo.
+- Text only, photo only, or text + photo (presented via a quiet UI attachment control beneath the prompt so Qing's prompt text stays clean and untouched).
 - Uploaded photos have EXIF/GPS stripped server-side immediately on upload.
 
 **Gemini's bounded follow-up behavior (0 to 1 turn max):**
