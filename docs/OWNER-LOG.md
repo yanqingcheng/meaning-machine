@@ -1,0 +1,214 @@
+# Owner Log
+
+Append-only verbatim log of Yanqing Cheng's (Qing's) project direction, decisions, corrections, and open ideas.
+
+Conventions:
+- Earlier entries are never rewritten or deleted. Changes of mind are appended with a note on what they supersede.
+- Dictation phrasing and slips are kept intact so interpretation is never mistaken for a quote.
+- Private URLs, local machine references, and personal billing/infrastructure details are omitted for public-repository hygiene and marked in square brackets.
+- Editorial context and clarifiers are explicitly marked `[Editorial: ...]`.
+
+---
+
+## 2027-01-01 - Project Kickoff (Part A: Structured Kickoff Brief)
+
+`[Editorial: Context - Qing pasted this structured brief as her kickoff input. In Part B immediately below, she noted that this part is ChatGPT's paraphrasing ("so it says what I mean but not in the words that I'd use to say it"). Private repo URL, personal billing/subscription details, and local infrastructure notes have been redacted.]`
+
+> # Meaning Machine - project kickoff
+>
+> ## Context
+>
+> I'm building this for the Google DeepMind x Cerebral Valley Gemini New Year Hackathon.
+>
+> https://cerebralvalley.ai/e/gemini-new-year-hackathon
+>
+> The hackathon asks: "What does the future you want look like?"
+>
+> I want to ask that question of people all over the world.
+>
+> The project is inspired by two of my previous projects. Please read both repositories, particularly their intent and design documents, before making product or design decisions.
+>
+> - `[redacted: private earlier Meaning Machine prototype repo]`
+> - https://github.com/yanqingcheng/meaning-machine-sample
+> - https://github.com/yanqingcheng/poems-atlas
+>
+> The hackathon runs until 10 January 2027. I'd like to start collecting real contributions as early as possible, then progressively build more interesting ways of exploring and interpreting them throughout the hackathon. We're encouraged to share as we go.
+>
+> ## Core concept
+>
+> A global, participatory atlas of the good life.
+>
+> Invite people from all over the world to share two things:
+>
+> 1. Their vision of what a good life looks like to them.
+> 2. One moment from their own life that resonates with their vision of a good life.
+>
+> They can share a story, a photograph, or both.
+>
+> Use Gemini to conduct a short, thoughtful interview that helps people articulate these things. Then network their contributions together across the world and visualise them.
+>
+> I'm interested in the relationship between what people aspire to and what they have actually experienced, and in discovering the connections between different people's experiences of meaning.
+>
+> This should also grow into a personal Meaning Machine. People should be able to return and add more memories over time, building their own collection and discovering patterns in what matters to them.
+>
+> ## The interview
+>
+> I want to draw on practices including:
+>
+> - Global Wayfinding Meditation, particularly its exploratory questions about goodness, desire and what someone actually wants.
+>   https://meditationbook.page/
+> - Marie Kondo's practice of visualising your ideal lifestyle in concrete, everyday detail before beginning the tidying process.
+> - The original Meaning Machine's prompts and approach to capturing meaningful moments.
+>
+> Research these sources properly before designing the interview.
+>
+> The interview should be relatively simple and accessible for each individual participant. Gemini can ask a few questions following a carefully designed interview script, adapting intelligently to what the person shares.
+>
+> I want people to have room to discover and articulate what a good life means to them, including things they might never have explicitly considered before.
+>
+> Support contributions in people's own languages.
+>
+> I'd like to use Gemini Helium or Neon for interviewing. Interview quality is important enough to justify using a capable model.
+>
+> ## The data
+>
+> I want to fix a good underlying data format early so that we can start collecting contributions before we have finished designing all the ways of interpreting them.
+>
+> Think carefully about what we need to capture now to support future uses. In particular:
+>
+> - Visions of a good life.
+> - Individual memories and their relationship to those visions.
+> - Stories and photographs, independently or together.
+> - Original language and original contributions.
+> - Relevant geographical and temporal information, including approximate information.
+> - Multiple memories contributed over time by the same person.
+> - Personal collections and public contributions.
+> - Connections and interpretations that we can derive and revisit as the project develops.
+>
+> Preserve the underlying material so we can apply increasingly sophisticated interpretations to it over time. Avoid baking one particular interpretation or visualisation into the data model.
+>
+> People should have meaningful control over what they share publicly.
+>
+> ## The collective experience
+>
+> I'd like to explore a global space/time map in the tradition of my existing atlases.
+>
+> Read the Poems Atlas repository carefully. My original design brief for that project was:
+>
+> "make it awe inspiring and magnificent. I want people to feel the collective history of human feeling."
+>
+> That ambition applies here too.
+>
+> The geographical and historical dimensions of people's memories are interesting in their own right. I'm also interested in how we might network contributions together through their meaning, across geographical, cultural, linguistic and temporal distances.
+>
+> The visualisation should be something people genuinely enjoy exploring. It should be beautiful, immersive and emotionally engaging.
+>
+> There may ultimately be many different ways of interpreting and visualising the same collection. I want to be able to add these incrementally.
+>
+> ## The personal experience
+>
+> Revisit the original Meaning Machine concept:
+>
+> "Google Photos for the soul."
+>
+> Capture meaningful moments, watch themes emerge and discover patterns in your own life.
+>
+> The original prototypes explored Forest, Tapestry and Cosmos visualisations, temporal awareness, themes, significance and the Meaning Mirror. Understand the thinking behind those ideas and consider what is worth carrying forward now that models are substantially more capable.
+>
+> I want people to have a reason to return, contribute more memories and develop a personal relationship with the project beyond the initial interview.
+>
+> ## Illustration
+>
+> I'd like to explore generating one personalised illustration per submission using Nano Banana.
+>
+> I have a style prompt I carefully developed for a separate tarot project that I'd like to reuse. I'll provide it separately. Don't invent a replacement art direction before we've considered that.
+>
+> The illustrations should contribute to a coherent and beautiful collective artwork.
+>
+> ## Trust, safety and abuse
+>
+> This will be open to contributions from strangers on the internet.
+>
+> We need to think seriously about:
+>
+> - Trolling and deliberately disruptive submissions.
+> - Spam, automated abuse and attempts to run up our API bills.
+> - Inappropriate or harmful public content, including photographs.
+> - Privacy, particularly around personal memories, locations and other people appearing in stories and photographs.
+> - How to filter and moderate contributions without flattening the diversity of what people genuinely consider a good life.
+> - The distinction between someone's private collection and material they choose to share with the world.
+>
+> Design for these from the beginning.
+>
+> ## Technical and financial constraints
+>
+> We need to use the Gemini API for the hackathon.
+>
+> I want to keep incremental costs as low as reasonably possible, taking advantage of free tiers and existing subscriptions.
+>
+> Current working stack:
+>
+> - TypeScript, React, Next.js and Vercel. `[redacted: account tier detail]`
+> - Firebase Auth and Firestore. `[redacted: personal free-tier note]`
+> - Cloudflare R2 for media and large static assets.
+> - Gemini Helium or Neon for interviews.
+> - Gemini embeddings and other Gemini models as appropriate for interpretation.
+> - Nano Banana for illustration.
+> - Python for background analysis where appropriate.
+>
+> These are working choices rather than immutable requirements. Challenge them if there is a good reason.
+>
+> `[redacted: personal subscription and local batch-processing details]`
+>
+> Keep the interactive experience independent of `[redacted: local machine]` availability.
+>
+> Understand the costs of the proposed architecture, including what happens if the project becomes unexpectedly popular.
+>
+> ## Delivery strategy
+>
+> The first priority is to establish the foundations and get a sufficiently good contribution experience live so we can start collecting real data.
+>
+> We can then progressively develop the collective experience, personal experience, analysis and visualisations using the actual contributions.
+>
+> The project should be capable of continuing to live and grow after the hackathon.
+>
+> ## How I'd like to work
+>
+> Start by reading the existing projects and understanding their intent.
+>
+> Then let's work through:
+>
+> 1. Product intent and the essential user journeys.
+> 2. The interview design.
+> 3. The underlying data model and sharing model.
+> 4. Architecture, costs and abuse prevention.
+> 5. The smallest genuinely worthwhile public launch.
+> 6. A development plan through the submission deadline.
+>
+> Capture our decisions in living project documents, including an INTENT.md.
+>
+> Distinguish decisions I've already made from your own suggestions. There is considerable creative freedom in how we realise this, especially visually, but I want to be involved in the important product decisions.
+>
+> Don't rush into implementing a generic AI journalling app. Take the time to understand what makes this particular project worth building.
+
+---
+
+## 2027-01-01 - Project Kickoff (Part B: Qing's Verbatim Spoken Notes)
+
+`[Editorial: Context - Spoken directly by Qing immediately after pasting Part A, clarifying her real voice, philosophical stance, and primary intellectual sources. Only a local machine reference was omitted.]`
+
+> A side note: this is kind of very ChatGPT's paraphrasing so it says what I mean but not in the words that I'd use to say it. In particular I don't think it really captures. Maybe if you read Marie Kondo, it does but I don't think it really captures how I really feel about the importance of asking people the question of what a good life looks like (in detail and in the small moments): "What's your?" or, as Mark puts it, "What's your ideal normal day or your normal ideal day?"
+>
+> How we ask the question is really important and I want to make sure that the interviews don't sound too AI. These questions are short. I should write them or we can use either "I write them" or "we quote them verbatim from other people who I trust." Similarly Meaningness by David Chapman is a source that I think is important as well for understanding this project.
+>
+> Maybe we want to be building a little bit of a bibliography already, maybe even into the README, citing Marie Kondo, citing David Chapman, citing Mark Lippman, anything else I've referenced. I think it's a very basic project but the stance I'm taking on this is incredibly philosophical. I think it's really important at this moment in time for people to hold on to what meaning is important to them and what good looks like to them (and to be grounded in their own ability to orient in the world rather than be pulled along by the currents).
+>
+> What I want for this project is that every user's interactions are very small, right? You get asked a question about your ideal life. You get asked a question about something in your past or your memories that resonate with that. You can add more memories if you want and then you get a little picture or a little card drawn in our style, in Cheng's house style. That, we pull from my tarot project `[redacted: local machine reference]` so you can just have a look at that for the prompts that we're using.
+>
+> You get to see how that resonates and how that doesn't resonate with everyone else around the world. But I don't want it to sort of homogenise into one blurred Uber perspective, the way that LLMs would really tend to, because LLMs don't hold different perspectives very well.
+>
+> I want this to be about staying human, staying individual, and staying aligned to ourselves at a time when the world's trying to pull us with it. LLMs are trying to munge everybody together, blur perspectives together. Social media and algorithms are doing their only grumble things. I want this thing to be an egregore that defends your individual right to choose your own good life and your individual right to goodness, salience, and meaning. It shows you how that fits into everyone else while still allowing you to privilege your own perspective meaningfully.
+>
+> The way that it should fold into the world is by adding more meaning, adding more resonance, showing the diversity, showing the uniqueness, showing the idiosyncrasy. It's what Mark says about the goal of the practise: to have a good life in your frame. Blah blah blah blah blah. It's about that frame thing that he talks about. I have no idea if you're getting any of this because as an LLM there's a lot about frame that you don't grok. I just want to give the ramble.
+>
+> Free. Feel free to save some of this verbatim if you think there are goals and prompts that you want to save off in the repo already.

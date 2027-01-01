@@ -1,0 +1,110 @@
+# Meaning Machine: Intent
+
+Living product intent document. Every owner commitment traces to [docs/OWNER-LOG.md](docs/OWNER-LOG.md).
+
+This document keeps three things strictly apart:
+1. **Settled decisions (pinned by Qing)** - commitments Qing has already made.
+2. **Owner's open ideas & working defaults** - possibilities and starting choices Qing floated without locking.
+3. **Team proposals (provisional)** - drafts and design proposals for Qing's review; replaceable until locked.
+
+---
+
+## 1. Philosophical Stance (Pinned by Qing)
+
+> "The goal of the practice is to have a good life, in the most broad and ordinary sense, on your terms, in your words, in your frame, or in no frame."
+> Mark Lippmann, *Meditation from Cold Start to Complete Mastery* (`meditationbook.page`)
+
+Meaning Machine asks the hackathon's prompt (*"What does the future you want look like?"*) to people all over the world, grounded in concrete everyday moments rather than abstract slogans.
+
+From Qing's kickoff ([docs/OWNER-LOG.md](docs/OWNER-LOG.md), 2027-01-01 Part B):
+
+- **Stay human, individual, and self-aligned.** At a moment when LLMs blur perspectives into one homogenized average and social algorithms pull attention with the current, Meaning Machine is an egregore defending each person's right to their own good life, goodness, salience, and meaning, in their own frame.
+- **Concrete, ordinary detail over grand abstractions.** Inspired by Mark Lippmann's *"normal ideal day"* (concrete, first-person, sensory immersion) and Marie Kondo's visualization of an ideal lifestyle in everyday detail, plus David Chapman's *Meaningness* (holding pattern and nebulosity together without collapsing into rigid dogma or nihilism).
+- **Resonance AND difference, never one blurred consensus.** People see both how their good life resonates with others across the world and how it *does not* resonate, showing diversity, uniqueness, and idiosyncrasy while still letting each person meaningfully privilege their own perspective.
+- **Artifacts, not content.** Carried from the earlier Meaning Machine intent: no social feed, no likes, no engagement metrics. A quiet pause and a keepsake worth giving.
+- **Awe-inspiring collective feeling, honest about uncertainty.** Carried from *Poems Atlas*: *"make it awe inspiring and magnificent. I want people to feel the collective history of human feeling."* Original languages stay primary, and approximate times or places stay visibly honest rather than smoothed over.
+
+---
+
+## 2. Settled Decisions (Pinned by Qing)
+
+`[Editorial: All items below are drawn from docs/OWNER-LOG.md, 2027-01-01 Parts A and B.]`
+
+### Core product shape
+- **Global participatory atlas of the good life**, open to contributors worldwide, built for the Google DeepMind x Cerebral Valley Gemini New Year Hackathon (deadline: Jan 10, 2027, 11:59 PM PT) and capable of living on afterward.
+- **Small, accessible interactions.** Each contributor is invited to share two things:
+  1. What a good life looks like to them (in concrete, small, everyday detail, e.g. their "normal ideal day").
+  2. One real moment from their own life that resonates with that vision (story, photograph, or both).
+  They can return to add more memories over time.
+- **Personal Meaning Machine alongside the collective atlas.** People can build their own private collection ("Google Photos for the soul"), add memories over time, and discover patterns in what matters to them.
+- **Multilingual from day one.** Support contributions in people's own languages and preserve original text and language.
+
+### Voice, interview, and art direction
+- **Interview questions must not sound "too AI".** Questions should be short, grounded, and either written by Qing or quoted verbatim from trusted sources (such as Mark Lippmann or Marie Kondo), with Gemini adapting thoughtfully rather than taking over the voice.
+- **Capable interviewing model.** Use Gemini Helium or Gemini Neon for interviewing; interview quality justifies a capable model.
+- **Personalised keepsake card per submission** generated with Nano Banana in Cheng's house style (the 1970s modernist opaque matte gouache aesthetic developed for her *Arcana* tarot deck: quiet poetic gravity, crisp cool neutral-white paper, zero sepia wash, no uniform black outlines, zero AI clichés). Do not invent an unrelated art direction.
+
+### Data, privacy, and delivery principles
+- **Preserve raw underlying material.** Fix a clean underlying data format early so real contributions can be collected quickly without baking one interpretation or visualization into the schema. Derived connections and interpretations must be revisitable and additive over time.
+- **Meaningful sharing control.** Keep private collections cleanly separated from public contributions; design from day one for privacy (personal memories, locations, other people in stories/photos), safety/moderation (without flattening diverse visions of a good life), spam/abuse, and API cost protection.
+- **Interactive app must be self-contained and publicly accessible.** Background analysis may be iterated separately, but the live interactive experience must not depend on any local machine.
+- **Delivery order.** Ship a genuinely worthwhile public contribution experience early so real data flows in during the hackathon window, then progressively layer richer collective and personal visualizations on top of real contributions.
+
+---
+
+## 3. Owner's Open Ideas & Working Defaults (Not Yet Locked)
+
+`[Editorial: Items Qing floated to explore or marked as working choices open to challenge.]`
+
+- **Bibliography in `README.md`:** Citing Mark Lippmann, Marie Kondo, David Chapman, and other key sources (initial draft added to `README.md` for Qing's review).
+- **Personal visual lenses:** Which ideas from the earlier Meaning Machine prototypes (Forest, Tapestry, Cosmos, temporal awareness, "handle with care" trauma-aware flag, Meaning Mirror, still-life artifacts) are worth carrying forward in this build vs. deferring post-hackathon?
+- **Exact interview authorship:** Which exact opening questions Qing wants to write herself vs. quote verbatim from Mark Lippmann / Marie Kondo.
+- **Working technical stack (open to challenge):** TypeScript, React, Next.js on Vercel; Firebase Auth and Firestore; Cloudflare R2 for media/static assets; Gemini Helium or Neon for interviews; Gemini embeddings (`gemini-embedding-2`) and other Gemini models for interpretation; Nano Banana 3 (`gemini-nano-banana-3`) for illustration; Python for offline/background analysis where appropriate.
+- **Pre-publication moderation posture:** Automated safety gate + rapid takedown vs. human approval queue (especially for user-uploaded photographs).
+
+---
+
+## 4. Team Proposals (Provisional - For Qing's Review)
+
+`[Editorial: Everything in this section is a provisional proposal for Qing to approve, revise, or reject.]`
+
+### 4.1 Essential user journeys
+1. **Contribute (3 to 5 minutes, guest-first with optional account claim):**
+   - Short human-authored opening question on your "normal ideal day" -> at most 1 to 2 brief, concrete sensory follow-ups from Gemini (with instant "Move on / Done" escape hatch).
+   - One lived moment that resonates with (or complicates) that vision -> story, photo, or both -> honest approximate time and coarse place.
+   - Review your exact verbatim words (never rewritten by AI), choose granular visibility (private vs. public; photo private-only vs. public; display name vs. anonymous; coarse location level).
+   - Receive your bespoke gouache keepsake card + immediately see **2 to 3 cross-distance resonances** and **1 to 2 contrasting frames** on the global atlas.
+2. **Explore the Collective Atlas (no login required):**
+   - Space/time world map in the *Poems Atlas* lineage: dark luminous world, one light per contribution, original scripts/languages first (with clearly labelled plain-English reading sense where needed), honest time/place precision, and **Wander** (drawing places evenly so rare corners of the world aren't drowned out).
+   - **Your Frame as Vantage Point:** Anchor the atlas on your own (or any selected) entry to inspect both unexpected cross-cultural/cross-time echoes and radically different good lives, plus an **Aspiration vs. Lived Moment** comparison view.
+3. **Return to Your Personal Meaning Machine:**
+   - Lightweight Firebase Auth (Google / email link) to claim your first contribution and return for 30-second memory capture, "handle with care" flagging, user-owned threads, temporal slicing (seasons/years), and a quiet Meaning Mirror once you have 3+ memories.
+
+### 4.2 Anti-homogenization & interview guardrails
+- **Human-written anchor questions, bounded AI follow-ups:** Gemini never opens with generic therapy prompts, never praises or psychoanalyzes ("What a beautiful reflection!"), never summarizes the user into generic values ("So you value connection!"), and never nudges solitary or non-normative frames toward normative ones. Max 1 to 2 short sentences per AI turn.
+- **No fixed global taxonomy:** Never force public entries into 5 universal categories. Instead, use multimodal embeddings (`gemini-embedding-2`) to surface pairwise **resonances** (specific concrete textures shared across distance) and **contrasts** (distinct, equally vivid frames standing side by side).
+
+### 4.3 Data & sharing model (Raw vs. Public Projection vs. Derived Interpretations)
+- Keep **raw user records** (`visions`, `memories`, `media`) untouched by AI rewrites.
+- Store **honest time** (`timeOriginalText`, `timeStart`, `timeEnd`, `timePrecision`) and **honest coarse place** (`placeOriginalText`, `publicPlaceLabel`, `lat`, `lng`, `geoPrecision`, `geoPrecisionKm`).
+- **Strip EXIF/GPS metadata server-side** on every uploaded photo before saving to R2.
+- Separate **`public_entries`** as an explicit moderated projection containing only consented public fields, so private memories, private photos, and raw transcripts can never leak into public queries.
+- Keep **`illustrations`** and **`interpretations`** (embeddings, plain-language sense, resonance/contrast edges, moderation checks) in versioned append-only records so new lenses can be added without migrating raw data.
+
+### 4.4 Architecture, cost control, and abuse prevention
+- **Validate the working stack** (Next.js/Vercel + Firebase Auth/Firestore + Cloudflare R2 + Gemini APIs), with one key scale safeguard: compile the **public atlas read bundle** into CDN-cached static JSON on Cloudflare R2 (refreshed on publish) so viral browsing costs **$0 in Firestore reads and $0 in R2 egress**.
+- **Estimated marginal Gemini API cost per full contribution:** ~$0.042 (Helium) to ~$0.048 (Neon), dominated by Nano Banana 3 1K card generation (~$0.034/image; interviews are ~$0.005-$0.010; embeddings ~$0.0005).
+- **Abuse & cost circuit breakers:**
+  - Cloudflare Turnstile before starting an interview.
+  - Hard server-side turn & character limits per interview session.
+  - Gate card generation behind completed valid submission + per-user/IP quotas.
+  - Global daily spend/card circuit breaker that degrades gracefully (contributions keep working; cards queue instead of crashing or running up uncapped bills).
+  - Automated Gemini safety + PII/third-party-identifiability prompt before publishing, explicitly instructed never to reject melancholic, candid, or non-normative visions of a good life.
+
+### 4.5 Smallest worthwhile public launch & 10-day plan (Jan 1 to Jan 10, 2027)
+- **Day 1 (Jan 1):** Lock intent, interview anchor prompts, data/sharing schema, and test-render 3 to 5 non-Tarot good-life cards on Nano Banana 3 to validate the Cheng house-style prompt adaptation.
+- **Days 2 to 3 (Jan 2 to 3):** Build, verify, and ship **Public Launch v1**: World Map v1 (seeded with initial real entries), multilingual short interview, privacy/sharing review, bespoke gouache keepsake card, instant resonance + contrast pairing, Turnstile + moderation + spend cap. Begin collecting real contributions immediately.
+- **Days 4 to 6 (Jan 4 to 6):** Deepen the Collective Atlas on real incoming data (space/time slider, original-script land texture / constellation threads, "View from your frame" resonance & contrast exploration, Aspiration vs. Lived Moment view).
+- **Days 7 to 8 (Jan 7 to 8):** Build the Personal Meaning Machine return experience (quick capture, "handle with care", personal threads, temporal filtering, grounded Meaning Mirror, shareable keepsake artifact).
+- **Day 9 (Jan 9):** Cross-device QA (mobile + desktop, multilingual/RTL/CJK scripts, moderation & abuse testing, visual craft audit).
+- **Day 10 (Jan 10):** Demo video (1 to 2 minutes), 150 to 300 word Gemini API & disclosures write-up, final repo/live-URL checks, submit before 11:59 PM PT.
