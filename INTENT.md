@@ -21,7 +21,6 @@ From Qing's kickoff ([docs/OWNER-LOG.md](docs/OWNER-LOG.md), 2027-01-01 Part B):
 - **Stay human, individual, and self-aligned.** At a moment when LLMs blur perspectives into one homogenized average and social algorithms pull attention with the current, Meaning Machine is an egregore defending each person's right to their own good life, goodness, salience, and meaning, in their own frame.
 - **Concrete, ordinary detail over grand abstractions.** Inspired by Mark Lippmann's *"normal ideal day"* (concrete, first-person, sensory immersion) and Marie Kondo's visualization of an ideal lifestyle in everyday detail, plus David Chapman's *Meaningness* (holding pattern and nebulosity together without collapsing into rigid dogma or nihilism).
 - **Resonance AND difference, never one blurred consensus.** People see both how their good life resonates with others across the world and how it *does not* resonate, showing diversity, uniqueness, and idiosyncrasy while still letting each person meaningfully privilege their own perspective.
-- **Artifacts, not content.** Carried from the earlier Meaning Machine intent: no social feed, no likes, no engagement metrics. A quiet pause and a keepsake worth giving.
 - **Awe-inspiring collective feeling, honest about uncertainty.** Carried from *Poems Atlas*: *"make it awe inspiring and magnificent. I want people to feel the collective history of human feeling."* Original languages stay primary, and approximate times or places stay visibly honest rather than smoothed over.
 
 ---
@@ -37,6 +36,7 @@ From Qing's kickoff ([docs/OWNER-LOG.md](docs/OWNER-LOG.md), 2027-01-01 Part B):
   2. One real moment from their own life that resonates with that vision (story, photograph, or both).
   They can return to add more memories over time.
 - **Personal Meaning Machine alongside the collective atlas.** People can build their own private collection ("Google Photos for the soul"), add memories over time, and discover patterns in what matters to them.
+- **Do not quote prose verbatim from the earlier Meaning Machine docs.** Its written copy was early Claude output, not Qing's own voice (`docs/OWNER-LOG.md`, 2027-01-01). Use the earlier prototypes only to understand the underlying concepts and lessons learned.
 - **Multilingual from day one.** Support contributions in people's own languages and preserve original text and language.
 
 ### Voice, interview, and art direction
@@ -57,7 +57,7 @@ From Qing's kickoff ([docs/OWNER-LOG.md](docs/OWNER-LOG.md), 2027-01-01 Part B):
 `[Editorial: Items Qing floated to explore or marked as working choices open to challenge.]`
 
 - **Bibliography in `README.md`:** Citing Mark Lippmann, Marie Kondo, David Chapman, and other key sources (initial draft added to `README.md` for Qing's review).
-- **Personal visual lenses:** Which ideas from the earlier Meaning Machine prototypes (Forest, Tapestry, Cosmos, temporal awareness, "handle with care" trauma-aware flag, Meaning Mirror, still-life artifacts) are worth carrying forward in this build vs. deferring post-hackathon?
+- **Personal visual lenses:** Which ideas from the earlier Meaning Machine prototypes (Forest, Tapestry, Cosmos, temporal awareness, themes, significance, Meaning Mirror) are worth carrying forward in this build vs. deferring post-hackathon?
 - **Exact interview authorship:** Which exact opening questions Qing wants to write herself vs. quote verbatim from Mark Lippmann / Marie Kondo.
 - **Working technical stack (open to challenge):** TypeScript, React, Next.js on Vercel; Firebase Auth and Firestore; Cloudflare R2 for media/static assets; Gemini Helium or Neon for interviews; Gemini embeddings (`gemini-embedding-2`) and other Gemini models for interpretation; Nano Banana 3 (`gemini-nano-banana-3`) for illustration; Python for offline/background analysis where appropriate.
 - **Pre-publication moderation posture:** Automated safety gate + rapid takedown vs. human approval queue (especially for user-uploaded photographs).

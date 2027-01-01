@@ -1,6 +1,6 @@
 # Meaning Machine
 
-A global, participatory atlas of the good life, and a personal Meaning Machine ("Google Photos for the soul"), built for **Build the future with the Gemini API (New Year Virtual Hackathon)** hosted by Google DeepMind and Cerebral Valley (Dec 31, 2026 to Jan 10, 2027).
+A global, participatory atlas of the good life, and a personal archive for meaningful moments, built for **Build the future with the Gemini API (New Year Virtual Hackathon)** hosted by Google DeepMind and Cerebral Valley (Dec 31, 2026 to Jan 10, 2027).
 
 People from around the world are invited to share two concrete, everyday things in their own language:
 1. What a good life looks like to them, in small lived detail.
@@ -28,7 +28,7 @@ This project stands on a small set of philosophical and craft influences that sh
 - **David Chapman**, *Meaningness* ([meaningness.com](https://meaningness.com/)). Specifically the inseparability of pattern and nebulosity, frames, fluidity, and holding meaning without collapsing into rigid universal dogma or nihilism.
 - **Earlier projects by Yanqing Cheng** (inspirations for intent and visual craft; all code and assets in this repository are original hackathon work):
   - *Poems Atlas* ([yanqingcheng/poems-atlas](https://github.com/yanqingcheng/poems-atlas)): global space/time atlas of human feeling, original languages first, honest visual representation of uncertain dates and places.
-  - *Meaning Machine* early sample ([yanqingcheng/meaning-machine-sample](https://github.com/yanqingcheng/meaning-machine-sample)): "Google Photos for the soul", personal reflection over time, and lessons learned on keeping prompts quiet and real.
+  - *Meaning Machine* early sample ([yanqingcheng/meaning-machine-sample](https://github.com/yanqingcheng/meaning-machine-sample)): earlier exploration of personal memory capture, reflection over time, and lessons learned on keeping prompts grounded.
   - *Arcana* ([qingsworkshop.com/tarot](https://qingsworkshop.com/tarot)): the 1970s modernist opaque matte gouache house style informing our bespoke keepsake cards.
 
 ## License

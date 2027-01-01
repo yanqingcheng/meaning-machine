@@ -212,3 +212,12 @@ Conventions:
 > The way that it should fold into the world is by adding more meaning, adding more resonance, showing the diversity, showing the uniqueness, showing the idiosyncrasy. It's what Mark says about the goal of the practise: to have a good life in your frame. Blah blah blah blah blah. It's about that frame thing that he talks about. I have no idea if you're getting any of this because as an LLM there's a lot about frame that you don't grok. I just want to give the ramble.
 >
 > Free. Feel free to save some of this verbatim if you think there are goals and prompts that you want to save off in the repo already.
+
+---
+
+## 2027-01-01 - Correction on Earlier Meaning Machine Quotes
+
+`[Editorial: Context - Reply to agent's summary quoting lines from the earlier Meaning Machine prototype docs (such as "You went to a loved one's funeral. You also saw a really good dog. Both of these matter." and "Artifacts, not content"). Supersedes any treatment of prose in the earlier Meaning Machine docs as Qing's own voice.]`
+
+> oh don't quote anything verbatim from the earlier meaning machine it's all early claude lol
+
