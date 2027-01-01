@@ -157,7 +157,7 @@ export async function render(user: User, input: z.infer<typeof paintSchema>, key
   } catch (err) {
     const status = (err as { status?: number }).status;
     const ambiguous =
-      called && (complete || !status || status === 408 || status === 504 || status === 499);
+      called && (complete || err instanceof Failure || !status || status === 408 || status === 504 || status === 499);
     await store.atomic(async (tx) => {
       const u = await tx.get("contributors", uid);
       if (!u) return;

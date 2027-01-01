@@ -87,7 +87,7 @@ function Activity({ stats }: { stats: Stats }) {
       .map(([k, n]) => [k.slice(prefix.length), n]);
   const outcomes = (counts.submitted || 0) + (counts.private || 0);
   const stages: [string, number][] = [
-    ["Atlas loads", counts.landed || 0],
+    ["Contribution page loads", counts.landed || 0],
     ["New starts", counts.started || 0],
     ["Vision", counts.vision || 0],
     ["Memories", counts.memories || 0],
@@ -96,7 +96,7 @@ function Activity({ stats }: { stats: Stats }) {
     ["Sharing decisions", outcomes],
   ];
   const series = [
-    ["Atlas loads", days.map((d) => d.counts.landed || 0)],
+    ["Contribution page loads", days.map((d) => d.counts.landed || 0)],
     ["New starts", days.map((d) => d.counts.started || 0)],
     ["Public submissions", days.map((d) => d.counts.submitted || 0)],
     ["Est. Gemini cost", days.map((d) => d.estimatedUsd)],

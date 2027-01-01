@@ -33,12 +33,6 @@ env:
   - variable: TURNSTILE_SECRET
     secret: TURNSTILE_SECRET
     availability: [RUNTIME]
-  - variable: REVIEW_WEBHOOK_URL
-    secret: REVIEW_WEBHOOK_URL
-    availability: [RUNTIME]
-  - variable: REVIEW_WEBHOOK_SECRET
-    secret: REVIEW_WEBHOOK_SECRET
-    availability: [RUNTIME]
   - variable: R2_ENDPOINT
     secret: R2_ENDPOINT
     availability: [RUNTIME]
