@@ -52,6 +52,8 @@ From Qing's kickoff ([docs/OWNER-LOG.md](docs/OWNER-LOG.md), 2027-01-01 Part B):
 - **Keep Meaning Atlas and Personal Meaning Machine views separate** (`docs/OWNER-LOG.md`, 2027-01-01). Start the initial atlas view basic and universal, built to add more interpretation progressively over time.
 - **Review-gate public atlas updates** (`docs/OWNER-LOG.md`, 2027-01-01). Automate screening as much as possible, with an easy way to run final approvals past Qing before contributions appear on the public atlas.
 - **Start the personal view simple and beautiful** (`docs/OWNER-LOG.md`, 2027-01-01): a gorgeous page showing the contributor's stories, words, and card, exploring card-derived colour theming (without heavy extra LLM usage).
+- **View and edit art/interpretation prompts before painting, plus limited retries** (`docs/OWNER-LOG.md`, 2027-01-01). Let contributors inspect and edit the drafted scene prompt (and any machine-extracted interpretation like time/place or English sense) before generating the card, while keeping Cheng's house-style rendering directive locked underneath. Allow 1 to 2 regeneration retries for genuinely engaged contributors (subject to budget caps).
+- **Locked interview template and data format v1** (`docs/OWNER-LOG.md`, 2027-01-01): See [docs/INTERVIEW-TEMPLATE.md](docs/INTERVIEW-TEMPLATE.md) and [docs/DATA-MODEL.md](docs/DATA-MODEL.md). Key settled choices: 1 bespoke card painted for the initial vision+memory pair (with later memories optionally able to request a card), combined public-atlas opt-in toggle with a separate opt-in for uploaded photos (off by default), and a private secret bookmark link for anonymous contributors to return without requiring Google Sign-In.
 
 ---
 
@@ -60,7 +62,8 @@ From Qing's kickoff ([docs/OWNER-LOG.md](docs/OWNER-LOG.md), 2027-01-01 Part B):
 `[Editorial: Items Qing floated to explore or marked as working choices open to challenge.]`
 
 - **Bibliography in `README.md`:** Citing Mark Lippmann, Marie Kondo, David Chapman, and other key sources (initial draft added to `README.md` for Qing's review).
-- **Exact interview authorship:** Qing drafted both Anchor Prompt 1 (vision of a good life) and Anchor Prompt 2 (meaningful memory) (`docs/OWNER-LOG.md`, 2027-01-01); the follow-up guardrails and flow mechanics are in [docs/INTERVIEW-TEMPLATE.md](docs/INTERVIEW-TEMPLATE.md) for final sign-off.
+- **Exact interview authorship (locked v1):** Both Anchor Prompt 1 and Anchor Prompt 2 are locked in [docs/INTERVIEW-TEMPLATE.md](docs/INTERVIEW-TEMPLATE.md).
+- **Optional Ko-fi / credit-support link:** Qing raised concern about running out of API credits and asked whether a Ko-fi link is permitted under hackathon rules (must remain strictly passive / zero paywall; confirm against the official Cerebral Valley Event Waiver / Rules before placing inside the app UI).
 - **Collective resonance / non-resonance framing:** Qing wants to think more about how resonance and non-resonance should show up on the atlas; parked for now while starting with a basic, universal initial atlas view.
 - **Guest access vs. Google Sign-In:** Many contributors may want to stay anonymous; deciding the balance between guest access controls and optional Google Sign-In.
 - **Longer-term personal view features:** Full personal visual lenses (Forest, Tapestry, Cosmos, temporal awareness, themes, significance, Meaning Mirror) are TBD after the simple, beautiful initial personal page.
@@ -98,14 +101,7 @@ See [docs/DATA-MODEL.md](docs/DATA-MODEL.md) for the full provisional schema pro
 - Keep **`cards`** (with deterministic extracted colour palettes) and **`interpretations`** (embeddings, plain-language sense, moderation notes, future lenses) in versioned append-only records so new lenses can be added without migrating raw data.
 
 ### 4.4 Architecture, cost control, and abuse prevention
-- **Validate the working stack** (Next.js/Vercel + Firebase Auth/Firestore + Cloudflare R2 + Gemini APIs), with one key scale safeguard: compile the **public atlas read bundle** into CDN-cached static JSON on Cloudflare R2 (refreshed on publish) so viral browsing costs **$0 in Firestore reads and $0 in R2 egress**.
-- **Estimated marginal Gemini API cost per full contribution:** ~$0.042 (Helium) to ~$0.048 (Neon), dominated by Nano Banana 3 1K card generation (~$0.034/image; interviews are ~$0.005-$0.010; embeddings ~$0.0005).
-- **Abuse & cost circuit breakers:**
-  - Cloudflare Turnstile before starting an interview.
-  - Hard server-side turn & character limits per interview session.
-  - Gate card generation behind completed valid submission + per-user/IP quotas.
-  - Global daily spend/card circuit breaker that degrades gracefully (contributions keep working; cards queue instead of crashing or running up uncapped bills).
-  - Automated Gemini safety + PII/third-party-identifiability prompt before publishing, explicitly instructed never to reject melancholic, candid, or non-normative visions of a good life.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full provisional system-level design (component boundaries, 8 hard invariants, review & card-painting state machines, API contracts, deterministic OKLCH card-palette extraction, phone-friendly `/admin/review` queue, and daily spend circuit breakers).
 
 ### 4.5 Smallest worthwhile public launch & 10-day plan (Jan 1 to Jan 10, 2027)
 - **Day 1 (Jan 1):** Lock intent, interview anchor prompts, data/sharing schema, and test-render 3 to 5 non-Tarot good-life cards on Nano Banana 3 to validate the Cheng house-style prompt adaptation.

@@ -1,6 +1,6 @@
-# Data Model & Sharing Format (Provisional Proposal)
+# Data Model & Sharing Format (Locked v1)
 
-`[Status: Provisional team proposal for Qing's review. Nothing here is locked until Qing approves.]`
+`[Status: Locked v1 by Qing (docs/OWNER-LOG.md, 2027-01-01). Includes editable card scene prompt, bounded retry versions, combined public-atlas sharing toggle with separate photo opt-in, and anonymous bookmark recovery.]`
 
 ## Design Principles
 
@@ -101,14 +101,19 @@ interface Memory {
     handleWithCare: boolean;           // Optional flag to keep tender memories out of random resurfacing
   };
 
-  // Granular sharing controls
+  // Granular sharing controls (combined contribution visibility + separate photo opt-in)
   sharing: {
     visibility: 'private' | 'public';
-    shareStory: boolean;
-    sharePhoto: boolean;               // Can keep family photo private while sharing story + card
-    shareCard: boolean;
+    sharePhoto: boolean;               // Default false: keep family photos private while sharing story + card
     shareDisplayName: string | null;   // null = Anonymous
     publicPlacePrecision: GeoPrecision;
+  };
+  // Optional user-edited plain-English sense (for non-English entries, editable before publish)
+  plainEnglishSense?: {
+    visionEn?: string;
+    memoryEn?: string;
+    source: 'ai_drafted' | 'user_edited';
+    modelId?: string;
   };
   review: ReviewState;
   publicEntryId?: string;
@@ -173,8 +178,8 @@ interface ReviewState {
 }
 ```
 
-### 5. `cards/{cardId}` (Generated Keepsake Cards + Zero-LLM Dynamic Palette)
-Separated from raw `visions` and `memories` so cards can be regenerated, upgraded, or rendered for additional memories without altering raw records.
+### 5. `cards/{cardId}` (Generated Keepsake Cards, Editable Scene Prompt, Retries & Palette)
+Separated from raw `visions` and `memories` so cards can be previewed, edited, retried (up to `maxAttempts`), or rendered for additional memories without altering raw records.
 
 ```ts
 interface KeepsakeCard {
@@ -184,25 +189,43 @@ interface KeepsakeCard {
   visionId: string | null;
   memoryId: string | null;
   createdAt: Timestamp;
+  updatedAt: Timestamp;
 
-  status: 'queued' | 'generating' | 'ready' | 'failed';
-  modelId: string;                     // e.g. 'gemini-nano-banana-3'
-  styleVersion: string;                // e.g. 'cheng-gouache-v1'
-  promptUsed: string;                  // Stored internally for craft QA/debugging (not public)
+  status: 'prompt_drafted' | 'queued_budget' | 'generating' | 'ready' | 'failed';
+  styleVersion: string;                // Locked server-side Cheng house style, e.g. 'cheng-gouache-v1'
   aspectRatio: '7:12' | '3:4' | '1:1';
 
-  r2Key: string | null;                // Image stored on Cloudflare R2
-  thumbR2Key: string | null;           // WebP/JPEG thumbnail for fast atlas rendering
+  // Editable plain-language scene prompt (contributor inspects/edits before painting!)
+  draftedScenePrompt: string;          // Original AI-drafted scene description
+  currentScenePrompt: string;          // User-confirmed or edited scene description
+  scenePromptEditedByUser: boolean;
 
+  // Bounded retry accounting (e.g. maxAttempts = 2 for standard, 3 for seriously engaged)
+  maxAttempts: number;
+  selectedVersionIndex: number | null; // Which painted attempt is active on personal page & atlas
+  versions: CardVersion[];
+}
+
+interface CardVersion {
+  attemptNumber: number;               // 1-indexed
+  idempotencyKey: string;              // Prevents double-billing on double-click/network retry
+  scenePromptUsed: string;             // Exact user-approved scene prompt for this attempt
+  modelId: string;                     // e.g. 'gemini-nano-banana-3'
+  status: 'generating' | 'ready' | 'failed';
+  createdAt: Timestamp;
+  r2Key: string | null;                // Full card image on Cloudflare R2
+  thumbR2Key: string | null;           // WebP/JPEG thumbnail for fast atlas rendering
   // Extracted deterministically from card pixels in code ($0 LLM cost!)
-  palette?: {
-    paperTint: string;                 // Light background wash (hex)
-    deepInk: string;                   // High-contrast readable text colour (WCAG AA checked)
-    primaryPigment: string;            // Dominant gouache colour
-    accentPigment: string;             // Secondary warm/cool accent
-    mutedTone: string;                 // Subtle borders/captions
-    isDarkDominant: boolean;
-  };
+  palette?: CardPalette;
+}
+
+interface CardPalette {
+  paperTint: string;                   // Light background wash (hex)
+  deepInk: string;                     // High-contrast readable text colour (WCAG AA checked)
+  primaryPigment: string;              // Dominant gouache colour
+  accentPigment: string;               // Secondary warm/cool accent
+  mutedTone: string;                   // Subtle borders/captions
+  isDarkDominant: boolean;
 }
 ```
 
@@ -278,8 +301,9 @@ interface Interpretation {
 
 ---
 
-## Small Questions to Confirm on This Data Format
+## Settled Decisions Incorporated in v1
 
-1. **Card granularity for first submission:** Should the initial bespoke card be painted for the **pair** (the lived moment illuminated by their vision of a good life, `targetType: 'contribution_pair'`), so every first-time contributor gets one rich card, while later memories they add can optionally request their own card?
-2. **Vision + Memory sharing coupling:** Should a contributor be able to share *just* their vision publicly while keeping the personal memory private (or vice versa), or is one combined "Share this contribution to the public atlas" toggle (with a separate toggle for the uploaded photo) simpler and cleaner?
-3. **Anonymous return without Google Sign-In:** If someone stays 100% guest/anonymous, should we give them a private "secret bookmark link" to return to their personal page later (plus an optional "Sign in with Google to save across devices" button)?
+1. **First card granularity:** Initial submission paints 1 keepsake card for the **pair** (`targetType: 'contribution_pair'`), while additional memories added later can optionally request their own card.
+2. **Sharing toggle:** One combined "Submit this contribution to the public atlas" toggle for the pair, plus a separate opt-in toggle for any uploaded photo (default off).
+3. **Anonymous return path:** Guest/anonymous contributors receive a private secret bookmark link (`recoveryTokenHash` stored hashed on `contributors/{uid}`) plus an optional "Sign in with Google to save across devices" button.
+4. **Editable art prompt & retries:** Contributors review and edit `currentScenePrompt` (and any plain-English sense / time / place extraction) *before* Nano Banana is invoked, and seriously engaged contributors can retry up to 1 to 2 times (`versions[]`, `maxAttempts`).

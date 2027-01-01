@@ -16,6 +16,9 @@ Product intent, interview design, data model, and architecture are in active des
 
 - [Product intent, settled decisions, and provisional proposals](INTENT.md)
 - [Owner decision log](docs/OWNER-LOG.md)
+- [Interview template (v1)](docs/INTERVIEW-TEMPLATE.md)
+- [Data model and sharing format (v1)](docs/DATA-MODEL.md)
+- [System-level architecture (draft)](docs/ARCHITECTURE.md)
 - [Hackathon rules, dates, and submission guide](docs/hackathon.md)
 - [Agent guidelines](AGENTS.md)
 

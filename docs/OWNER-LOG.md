@@ -271,6 +271,15 @@ Conventions:
 
 > "what was happening just outside the frame" is weird as well. Just "can you tell me more about what was happening in this moment?" and "what makes this moment matter to you?" or othe rhigj level questions like that. too-specific questions that impose an unwanted frame are unwelcome
 
+---
+
+## 2027-01-01 - Locking Interview/Data Calls, Editable Art/Interpretation Prompt, Retries, and API Credit Concern
+
+`[Editorial: Context - Reply to confirmation of the 3 data-model calls (card painted for the vision+memory pair, combined public-atlas toggle with separate photo opt-in, secret bookmark link for anonymous return) and pushing docs to public GitHub, plus new owner product direction on prompt editing, retries, and Ko-fi/API credits.]`
+
+> yeah. Just thinking about what happens if the art or the interpretation isn't right - I think we should let people view and edit the prompt before showing it to them. I also think we should maybe allow one or two retries? for people who have really seriously engaged. idk if the hackathon rules have anytjkng against including a Kofi link, I'm just worried about running out of api credits
+
+
 
 
 

@@ -1,6 +1,6 @@
-# Interview Template (Draft for Qing's Review)
+# Interview Template (Locked v1)
 
-`[Status: Anchor Prompts 1 and 2 are Qing's drafts (docs/OWNER-LOG.md, 2027-01-01). Follow-up rules and flow mechanics are provisional team proposals awaiting Qing's review.]`
+`[Status: Locked v1 by Qing (docs/OWNER-LOG.md, 2027-01-01). Both anchor prompts, systemic anti-frame-imposing rule, editable scene prompt preview, and retry support are pinned.]`
 
 ## Design Goals
 
@@ -43,17 +43,24 @@ Keep this out of the chat flow so it feels crisp and obviously optional:
 - **When was this moment?** Free text (e.g. *"summer 2018"*, *"yesterday morning"*, *"the 90s"*, or leave blank).
 - **Where was this moment (or where are you writing from)?** Free text + clear precision picker: **City / Region / Country / Keep off the map**. (Default: coarse enough for privacy, never street-level or GPS.)
 
-### Step 4: Your Words, Privacy Controls & Keepsake Card
+### Step 4: Your Words, Editable Card Prompt, Privacy Controls & Keepsake Card
 
-1. **Your words (editable, never silently rewritten):**
-   - Show the contributor's own verbatim text for their vision and their memory (if they answered across multiple turns, concatenate their own replies cleanly for them to trim or edit as they wish; never replace with an AI paraphrase).
-2. **Clear privacy controls:**
-   - **Private collection only** vs. **Submit to the public Meaning Atlas** (clearly notes that public submissions are reviewed before appearing on the map, while their personal page and keepsake card are ready right away).
+1. **Your words & extracted details (editable, never silently rewritten):**
+   - Show the contributor's own verbatim text for their vision and their memory (if they answered across multiple turns, combine their own replies cleanly for them to trim or edit as they wish; never replace with an AI paraphrase).
+   - If the entry is non-English, show the drafted plain-English reading sense and let the contributor edit or correct it if anything missed the mark.
+   - Show the extracted approximate time and coarse place label so they can adjust them directly.
+2. **View & edit the keepsake card scene prompt BEFORE painting:**
+   - Gemini drafts a short, plain-language **Scene Description** (2 to 4 concrete sentences describing what will be painted on their card, drawn from their vision + lived moment).
+   - The contributor can read and edit that Scene Description before we call Nano Banana, so misunderstandings are fixed upfront (saving API credits and keeping the art faithful to their frame).
+   - Cheng's locked **1970s matte gouache house-style directive** is appended server-side and cannot be overridden by the scene text, keeping the collective artwork visually cohesive.
+3. **Clear privacy controls:**
+   - **Private collection only** vs. **Submit this contribution to the public Meaning Atlas** (one combined toggle for the pair; clearly notes that public submissions are reviewed before appearing on the map, while their personal page and keepsake card are ready right away).
    - **Attribution:** Anonymous (default) or optional public display name / initials.
-   - **Photo visibility** (when a photo is uploaded): Separate opt-in toggle to include the original photo on the public atlas (default off, so personal/family photos can stay private while the story and gouache card appear publicly).
+   - **Photo visibility** (when a photo is uploaded): Separate opt-in toggle to include the original photo on the public atlas (off by default, so personal/family photos stay private while the story and gouache card appear publicly).
    - **Gentle PII check:** If Gemini's pre-screen spots full names of real people, street addresses, or contact details on a public submission, surface a calm one-line heads-up before confirming.
-3. **Keepsake Card Generation:**
-   - Paint 1 bespoke matte gouache card via Nano Banana 3 (Cheng's house style), extract its deterministic colour palette, and open their **Personal Meaning Machine page** right away.
+4. **Keepsake Card Generation & Limited Retries:**
+   - Paint 1 bespoke matte gouache card via Nano Banana 3, extract its deterministic colour palette, and open their **Personal Meaning Machine page** right away.
+   - **Retries (1 to 2 max for genuinely engaged contributors):** If the painting did not capture the moment right, contributors who gave a substantive reflection can tweak the Scene Description and repaint (up to 1 retry for guests, up to 2 retries for signed-in / seriously engaged contributors, subject to the global daily budget cap), then pick which painted version they want to keep.
 
 ---
 
