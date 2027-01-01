@@ -301,6 +301,15 @@ Conventions:
 
 > do we want the pins to be clickable too? then each user will need a public profile
 
+---
+
+## 2027-01-01 - Contributors Must Visually OK Every Piece of Public Art
+
+`[Editorial: Context - Reply to the idea of batch-painting atlas map sprites later at approval time. Establishes a hard invariant: no AI-generated card or sprite may ever go public without the contributor seeing and endorsing it first.]`
+
+> no I need people to be able to ok each sprite I think? I don't ever want a person to end up with a piece of art they don't endorse ending up public
+
+
 
 
 
