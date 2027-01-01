@@ -1,3 +1,4 @@
+import { sheetRatio } from "../../domain/policy";
 import { GoogleGenAI, Modality } from "@google/genai";
 import { z } from "zod";
 import { interview, prompt, style } from "../../domain/prompts";
@@ -116,7 +117,7 @@ export async function paint(subjects: string[], card: boolean, key?: string) {
       responseModalities: [Modality.IMAGE],
       imageConfig: {
         imageSize: "1K",
-        aspectRatio: card ? "3:4" : subjects.length <= 2 ? "2:1" : subjects.length <= 4 ? "1:1" : "3:2",
+        aspectRatio: card ? "3:4" : sheetRatio(subjects.length),
       },
     },
   });

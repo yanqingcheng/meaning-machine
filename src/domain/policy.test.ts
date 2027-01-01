@@ -2,7 +2,15 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { anchors } from "./words";
 import { contrast, palette } from "./palette";
-import { grid, honestTime, paintState, slices, transition } from "./policy";
+import {
+  googleGateAvailable,
+  sheetRatio,
+  grid,
+  honestTime,
+  paintState,
+  slices,
+  transition,
+} from "./policy";
 import { place } from "./places";
 import { prompt, style } from "./prompts";
 describe("consent boundaries", () => {
@@ -37,7 +45,8 @@ describe("consent boundaries", () => {
   });
   it("INV-6 prevents a second free paint or ambiguous retry", () => {
     expect(() => paintState("ready", "generating")).toThrow();
-    expect(() => paintState("outcome_unknown", "generating", true)).toThrow();
+    expect(() => paintState("outcome_unknown", "generating")).toThrow();
+    expect(paintState("outcome_unknown", "generating", true)).toBe("generating");
     expect(paintState("ready", "generating", true)).toBe("generating");
   });
 });
@@ -55,4 +64,14 @@ it("keeps ink readable across saturated, dark and white pigments", () => {
     expect(contrast(p.deepInk, p.paperTint)).toBeGreaterThanOrEqual(7);
     expect(contrast(p.mutedTone, p.paperTint)).toBeGreaterThanOrEqual(4.5);
   }
+});
+
+it("fits a single charm to the full image and uses supported sheet shapes", () => {
+  expect([1, 2, 3, 4, 5, 6].map(sheetRatio)).toEqual(["1:1", "16:9", "1:1", "1:1", "3:2", "3:2"]);
+  expect(prompt(["Acorn"], false)).toContain("1x1");
+  expect(slices(1, 1024, 1024)).toEqual([{ left: 0, top: 0, width: 1024, height: 1024 }]);
+});
+it("never requires a Google account during judging", () => {
+  expect(googleGateAvailable(Date.parse("2027-01-16T07:59:59Z"))).toBe(false);
+  expect(googleGateAvailable(Date.parse("2027-01-16T08:00:00Z"))).toBe(true);
 });

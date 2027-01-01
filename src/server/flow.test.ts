@@ -261,7 +261,21 @@ it("publishes only the approved photo and latest sprite, then cascades deletion"
     idempotencyKey: "additional",
   };
   await expect(api("paint", more, token)).rejects.toThrow("Use your own Gemini key");
-  expect((await api("paint", more, token, "POST", "temporary")).sheet.status).toBe("ready");
+  const painted: Bundle = await api("paint", more, token, "POST", "temporary");
+  expect(painted.sheet?.grid).toBe("1x1");
+  const sprite = painted.entries[0].sprite.r2Key!;
+  const { width, height } = await sharp(await read(sprite)).metadata();
+  expect(width).toBe(height);
+  const repainted: Bundle = await api(
+    "paint",
+    { ...more, revision: painted.contribution.revision, idempotencyKey: "standalone-repaint" },
+    token,
+    "POST",
+    "temporary",
+  );
+  expect(repainted.entries[0].sprite.r2Key).not.toBe(sprite);
+  expect(repainted.entries[0].sprite.endorsedForPublic).toBe(false);
+  expect((await api("me", undefined, token)).bundles[0].contribution.id).toBe(later.contribution.id);
   await api("me/account", undefined, token, "DELETE");
   await expect(read(published)).rejects.toThrow();
   expect((await api("atlas/snapshot")).some((p: PublicAtlasPin) => p.id === pin.id)).toBe(false);
@@ -374,4 +388,51 @@ it("bounds moderation queries, rebuilds outside transactions and removes just th
     atomic.mockRestore();
     direct.mockRestore();
   }
+});
+
+it("preserves the free reservation after a timeout but supports a private save and explicit BYOK recovery", async () => {
+  const token = demoToken();
+  await api("session", { age: true, lang: "en", source: "direct", code: "" }, token);
+  let b: Bundle = await api(
+    "draft",
+    {
+      lang: "en",
+      items: [
+        { slot: "ideal", text: "A garden", where: "", when: "" },
+        { slot: "memory0", text: "Daffodils", where: "", when: "" },
+      ],
+    },
+    token,
+  );
+  const id = b.contribution.id;
+  const gemini = await import("./gemini");
+  const paint = vi.spyOn(gemini, "paint").mockRejectedValueOnce(new Error("Timeout"));
+  const input = { id, kind: "card", idempotencyKey: "first", revision: b.contribution.revision };
+  try {
+    await expect(api("paint", input, token)).rejects.toThrow("outcome unknown");
+    b = await api("paint", input, token);
+    expect(b.card?.status).toBe("outcome_unknown");
+    expect(paint).toHaveBeenCalledTimes(1);
+  } finally {
+    paint.mockRestore();
+  }
+  const sharing = {
+    id,
+    revision: b.contribution.revision,
+    rights: true,
+    name: "",
+    sprites: [b.entries[0].id],
+    photos: [],
+    cardOK: false,
+    includeCard: false,
+  };
+  await expect(api("submit", { ...sharing, public: true }, token)).rejects.toThrow("409");
+  b = await api("submit", { ...sharing, public: false }, token);
+  expect(b.contribution.phase).toBe("private_saved");
+  const retry = { ...input, revision: b.contribution.revision, idempotencyKey: "next" };
+  await expect(api("paint", retry, token)).rejects.toThrow("Use your own Gemini key");
+  b = await api("paint", retry, token, "POST", "temporary");
+  expect(b.card?.status).toBe("ready");
+  expect(b.card?.versions[0].fundingSource).toBe("byok");
+  expect((await api("me", undefined, token)).user.stats.cardsGeneratedCount).toBe(1);
 });

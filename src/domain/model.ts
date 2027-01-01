@@ -207,7 +207,7 @@ export interface SpriteSheet {
   updatedAt: Timestamp;
   status: PaintState;
   attempt?: Attempt;
-  grid: "2x1" | "2x2" | "3x2";
+  grid: "1x1" | "2x1" | "2x2" | "3x2";
   fundingSource: "project_free" | "byok";
   idempotencyKey: string | null;
   sheetR2Key: string | null;

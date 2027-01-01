@@ -65,14 +65,20 @@ export async function restore(token: string) {
   localStorage.setItem("page", "1");
   location.replace("/me");
 }
-async function bearer(s: Session) {
+export async function hasSession() {
+  const s = await session();
+  if (s.local) return !!localStorage.getItem("demo");
+  return !!(await firebase()).auth.currentUser;
+}
+async function bearer(s: Session, start: boolean) {
   if (s.local) {
     const token = localStorage.getItem("demo") || s.demo;
     localStorage.setItem("demo", token);
     return token;
   }
   const { auth, sdk } = await firebase();
-  const user = auth.currentUser ?? (await sdk.signInAnonymously(auth)).user;
+  const user = auth.currentUser ?? (start ? (await sdk.signInAnonymously(auth)).user : null);
+  if (!user) throw Error("Sign in first");
   return user.getIdToken();
 }
 type Widget = {
@@ -107,6 +113,14 @@ async function verify(sitekey: string) {
     node.remove();
   }
 }
+export class RequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
 export async function api<T = unknown>(
   path: string,
   data?: unknown,
@@ -116,7 +130,7 @@ export async function api<T = unknown>(
   const headers: Record<string, string> = {};
   if (!["atlas/report", "recover", "atlas/snapshot", "landed"].includes(path)) {
     const s = await session();
-    headers.Authorization = "Bearer " + (await bearer(s));
+    headers.Authorization = "Bearer " + (await bearer(s, path === "session" && method === "POST"));
     if (
       !s.local &&
       method === "POST" &&
@@ -132,7 +146,7 @@ export async function api<T = unknown>(
     cache: "no-store",
   });
   const result = await res.json();
-  if (!res.ok) throw Error(result.error || "Request failed");
+  if (!res.ok) throw new RequestError(result.error || "Request failed", res.status);
   return result;
 }
 export function useTask() {

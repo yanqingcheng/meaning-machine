@@ -8,6 +8,8 @@ import {
   useTask,
   api,
   session,
+  hasSession,
+  RequestError,
   google,
   reset,
   type PageData,
@@ -24,9 +26,16 @@ export default function Me() {
   const [meta, change] = useState({ where: "", when: "" });
   async function refresh() {
     demo((await session()).local);
-    const result = await api<PageData>("me");
+    if (!(await hasSession())) {
+      set(undefined);
+      return;
+    }
+    const result = await api<PageData>("me").catch((error) => {
+      if (error instanceof RequestError && error.status === 404) return undefined;
+      throw error;
+    });
     set(result);
-    if (result.bundles.length) localStorage.setItem("page", "1");
+    if (result?.bundles.length) localStorage.setItem("page", "1");
   }
   useEffect(() => {
     void run(refresh);
@@ -63,6 +72,14 @@ export default function Me() {
       <main className="paper wide">
         <h1>{w.me}</h1>
         {notice}
+        {!busy && !data && (
+          <section>
+            <p>Open your private return link to recover an existing collection, or start a new one.</p>
+            <a className="cta" href="/contribute">
+              {w.add}
+            </a>
+          </section>
+        )}
         {!local && data?.user.authKind !== "google" && (
           <button className="outline" onClick={() => run(signIn)}>
             {data ? "Link Google account" : "Sign in with Google"}

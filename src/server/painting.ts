@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { paintState, transition } from "../domain/policy";
+import { grid, googleGateAvailable, paintState, transition } from "../domain/policy";
 import type { Bundle } from "../domain/model";
 import { prompt } from "../domain/prompts";
 import { id } from "./contribution";
@@ -25,22 +25,22 @@ export async function render(user: User, input: z.infer<typeof paintSchema>, key
       a = b[kind];
     ensure(a && ["prompts_ready", "art_painted", "private_saved", "unpublished"].includes(c.phase));
     if (a.attempt?.key === idempotencyKey) return { b };
-    ensure(
-      c.revision === revision && a.status !== "generating" && a.status !== "outcome_unknown",
-      "Reload your artwork first",
-    );
+    ensure(c.revision === revision && a.status !== "generating", "Reload your artwork first");
     const u = await requireAccount(tx, uid),
       cfg = await config(tx);
     const field =
       kind === "card" ? ("cardsGeneratedCount" as const) : ("spriteSheetsGeneratedCount" as const);
     if (free) {
       ensure(
-        b.card && u.stats[field] === 0 && a.status !== "ready",
+        b.card && u.stats[field] === 0 && a.status !== "ready" && a.status !== "outcome_unknown",
         "Use your own Gemini key to repaint",
         409,
       );
       ensure(
-        cfg.launchMode !== "google_required_for_card" || user.google,
+        kind !== "card" ||
+          cfg.launchMode !== "google_required_for_card" ||
+          !googleGateAvailable() ||
+          user.google,
         "Google sign-in required",
         403,
       );
@@ -114,6 +114,7 @@ export async function render(user: User, input: z.infer<typeof paintSchema>, key
       }
       apply = ({ sheet, entries }) => {
         ensure(sheet);
+        sheet.grid = grid(entries.length);
         sheet.sheetR2Key = sheetKey;
         sheet.idempotencyKey = idempotencyKey;
         sheet.fundingSource = fundingSource;

@@ -1,3 +1,4 @@
+import { googleGateAvailable } from "../../../domain/policy";
 import { z } from "zod";
 import { locales, type Bundle } from "../../../domain/model";
 import {
@@ -53,7 +54,7 @@ const settings = z.strictObject({
   dailyCardBudget: budget,
   dailySpriteSheetBudget: budget,
   invitesPerContributor: budget.max(25),
-  launchMode: z.enum(["open_guest", "invite_only"]),
+  launchMode: z.enum(["open_guest", "invite_only", "google_required_for_card"]),
   interviewModel: z.enum(["gemini-helium", "gemini-4-neon"]),
   creditUsd: z.number().min(0).max(100000),
 });
@@ -251,6 +252,11 @@ async function handle(r: Request) {
     if (route === "GET admin/config") return json(await config(store));
     if (route === "POST admin/config") {
       const next = settings.parse(await body());
+      ensure(
+        next.launchMode !== "google_required_for_card" || googleGateAvailable(),
+        "Guest painting stays open through judging.",
+        409,
+      );
       await store.atomic(async (tx) => tx.put("config", "runtime", next));
       return json(next);
     }
@@ -258,6 +264,7 @@ async function handle(r: Request) {
       const day = today();
       return json({
         config: await config(store),
+        googleGateAvailable: googleGateAvailable(),
         day,
         days: await store.list("telemetry_daily"),
         usage: await Promise.all(

@@ -13,7 +13,7 @@ import { locales } from "./model";
 
 const transitions: Record<Phase, Phase[]> = {
   draft: ["prompts_ready", "private_saved"],
-  prompts_ready: ["art_painted"],
+  prompts_ready: ["art_painted", "private_saved"],
   art_painted: ["private_saved", "pending_screening"],
   private_saved: ["pending_screening"],
   pending_screening: ["pending_review", "unpublished"],
@@ -30,7 +30,7 @@ const paints: Record<PaintState, PaintState[]> = {
   queued_budget: ["generating"],
   failed: ["generating"],
   ready: ["generating"],
-  outcome_unknown: [],
+  outcome_unknown: ["generating"],
 };
 export function transition(from: Phase, to: Phase, actor: "owner" | "contributor" | "worker") {
   const allowed = to === "deleted" ? from !== "deleted" : transitions[from].includes(to);
@@ -45,13 +45,20 @@ export function transition(from: Phase, to: Phase, actor: "owner" | "contributor
   return to;
 }
 export function paintState(from: PaintState, to: PaintState, byok = false) {
-  if (!paints[from].includes(to) || (from === "ready" && !byok))
+  if (!paints[from].includes(to) || ((from === "ready" || from === "outcome_unknown") && !byok))
     throw new Error("Invalid paint transition");
   return to;
 }
 export function grid(n: number): SpriteSheet["grid"] {
   if (!Number.isInteger(n) || n < 1 || n > 6) throw new RangeError();
-  return n <= 2 ? "2x1" : n <= 4 ? "2x2" : "3x2";
+  return n === 1 ? "1x1" : n === 2 ? "2x1" : n <= 4 ? "2x2" : "3x2";
+}
+export function sheetRatio(n: number) {
+  return ({ "1x1": "1:1", "2x1": "16:9", "2x2": "1:1", "3x2": "3:2" } as const)[grid(n)];
+}
+// Keep guest access through the entire final judging day in Pacific time.
+export function googleGateAvailable(now = Date.now()) {
+  return now >= Date.parse("2027-01-16T00:00:00-08:00");
 }
 export function slices(count: number, width: number, height: number) {
   const [cols, rows] = grid(count).split("x").map(Number);

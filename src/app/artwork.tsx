@@ -105,6 +105,7 @@ export function Artwork({
     onLoad: () => markLoaded((prev) => ({ ...prev, [key]: true })),
     onError: () => say("This preview could not load. Refresh to view it before sharing."),
   });
+  const uncertain = card?.status === "outcome_unknown" || sheet?.status === "outcome_unknown";
   const currentCard = card?.versions[version ?? 0]?.r2Key;
   const ready = sheet?.status === "ready" && (!card || card.status === "ready"),
     started = !!(card?.versions.length || sheet?.sheetR2Key);
@@ -206,15 +207,47 @@ export function Artwork({
         <input name="key" type="password" required autoComplete="off" />
       </label>
       {card && <button value="card">Repaint card</button>}{" "}
-      <button value="sheet">{card ? "Repaint sprites" : "Paint sprite"}</button>
+      <button value="sheet">
+        {card ? "Repaint sprites" : ready ? "Repaint sprite" : "Paint sprite"}
+      </button>
     </form>
   );
   return (
     <fieldset disabled={busy}>
+      {uncertain && (
+        <>
+          <p>
+            The previous paint could not be confirmed. Keep your words privately or use your own key to
+            try again.
+          </p>
+          <button
+            onClick={() =>
+              run(async () => {
+                const updated = await edit();
+                if (c.phase === "prompts_ready")
+                  await api("submit", {
+                    id: c.id,
+                    revision: updated.contribution.revision,
+                    public: false,
+                    rights: false,
+                    name: "",
+                    sprites: [],
+                    photos: [],
+                    cardOK: false,
+                    includeCard: false,
+                  });
+                done();
+              })
+            }
+          >
+            {w.private}
+          </button>
+        </>
+      )}
       {!ready && card && (
         <>
           {prompts}
-          <button onClick={() => run(() => paint())}>{w.paint}</button>
+          {!uncertain && <button onClick={() => run(() => paint())}>{w.paint}</button>}
           <details>
             <summary>Already painted once? Use your own Gemini key</summary>
             <p>Paint each image separately. Your key is cleared after each request.</p>
@@ -248,12 +281,10 @@ export function Artwork({
               )}
             </>
           )}
-          {card && (
-            <details>
-              <summary>Want to tweak a prompt and repaint? Use your own Gemini API key</summary>
-              {repaint}
-            </details>
-          )}
+          <details>
+            <summary>Want to tweak a prompt and repaint? Use your own Gemini API key</summary>
+            {repaint}
+          </details>
           <div className="row">
             <button aria-pressed={!share} onClick={() => toggle(false)}>
               {w.private}

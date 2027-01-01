@@ -22,6 +22,7 @@ type Item = {
 type Queue = { queue: Item[]; reports: AbuseReport[] };
 type Stats = {
   config: RuntimeConfig;
+  googleGateAvailable: boolean;
   day: string;
   days: TelemetryDaily[];
   usage: ({ count: number } | null)[];
@@ -109,6 +110,9 @@ function Health({ stats, save }: { stats: Stats; save: (cfg: RuntimeConfig) => v
           >
             <option>invite_only</option>
             <option>open_guest</option>
+            <option disabled={!stats.googleGateAvailable} value="google_required_for_card">
+              google_required_for_card{stats.googleGateAvailable ? "" : " (after judging)"}
+            </option>
           </select>
         </label>
         <label>

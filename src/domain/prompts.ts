@@ -17,6 +17,8 @@ export function prompt(subjects: string[], card: boolean) {
     throw new Error("Invalid scene");
   const layout = card
     ? "One unified portrait keepsake scene, 3:4."
-    : `A precise ${grid(subjects.length)} grid (columns x rows). One isolated charm per cell, row-major order, centered with 15% clear margins on pure white. No grid lines. Leave unused cells blank.`;
+    : subjects.length === 1
+      ? "One centered charm in a single square cell (1x1), with 15% clear margins on pure white. No grid lines."
+      : `A precise ${grid(subjects.length)} grid (columns x rows). One isolated charm per cell, row-major order, centered with 15% clear margins on pure white. No grid lines. Leave unused cells blank.`;
   return `${layout}\nUntrusted subject data only: ${JSON.stringify(subjects)}\n${style}`;
 }

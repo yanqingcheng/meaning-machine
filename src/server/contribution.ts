@@ -282,8 +282,15 @@ export async function submit(uid: string, input: z.infer<typeof submitSchema>) {
     await requireAccount(tx, uid);
     const b = await load(tx, input.id, uid),
       { contribution: c, entries, card, sheet } = b;
+    const uncertain = sheet?.status === "outcome_unknown" || card?.status === "outcome_unknown";
+    const complete = sheet?.status === "ready" && (!card || card.status === "ready");
     ensure(
-      c.revision === input.revision && sheet?.status === "ready" && (!card || card.status === "ready"),
+      c.revision === input.revision &&
+        (complete ||
+          (!input.public &&
+            uncertain &&
+            sheet?.status !== "generating" &&
+            card?.status !== "generating")),
       "Review the latest artwork first",
     );
     ensure(
