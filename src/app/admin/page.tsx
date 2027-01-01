@@ -156,7 +156,8 @@ export default function Admin() {
   const [health, tab] = useState(false),
     [queue, set] = useState<Queue>(),
     [stats, update] = useState<Stats>(),
-    [ticket, mint] = useState("");
+    [ticket, mint] = useState(""),
+    [copied, setCopied] = useState(false);
   const { run, notice, busy } = useTask(),
     [hold, check] = useState<Record<string, boolean>>({});
   const [filter, select] = useState("pending");
@@ -215,12 +216,30 @@ export default function Admin() {
                 <button
                   className="quiet"
                   onClick={() =>
-                    run(async () => mint((await api<{ code: string }>("admin/invites", {})).code))
+                    run(async () => {
+                      mint((await api<{ code: string }>("admin/invites", {})).code);
+                      setCopied(false);
+                    })
                   }
                 >
                   Create invite
                 </button>{" "}
-                <code>{ticket}</code>
+                {ticket && (
+                  <div className="row">
+                    <code>{ticket}</code>
+                    <button
+                      className="quiet"
+                      onClick={() =>
+                        run(async () => {
+                          await navigator.clipboard.writeText(location.origin + "/contribute?invite=" + ticket);
+                          setCopied(true);
+                        })
+                      }
+                    >
+                      {copied ? "Link copied" : "Copy invite link"}
+                    </button>
+                  </div>
+                )}
                 <h2>Abuse reports · {queue.reports.length}</h2>
                 {queue.reports.map((r) => (
                   <article key={r.id}>

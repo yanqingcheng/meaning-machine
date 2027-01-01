@@ -1,4 +1,5 @@
 "use client";
+import { inviteCode } from "../../domain/invite";
 import { controls } from "../../domain/words";
 import { useEffect, useRef, useState } from "react";
 import { Footer, Header, api, session, useLanguage, useTask, type View } from "../client";
@@ -39,7 +40,7 @@ export default function Contribute() {
     );
   }
   useEffect(() => {
-    enter(new URLSearchParams(location.search).get("invite") || "");
+    enter(inviteCode(location.href, location.origin));
     void run(async () => {
       gate((await session()).mode);
       milestone("landed");
@@ -72,7 +73,16 @@ export default function Contribute() {
                 {mode === "invite_only" && (
                   <label>
                     {controls[lang].invite}
-                    <input value={code} onChange={(e) => enter(e.target.value.trim())} />
+                    <input
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      value={code}
+                      onChange={(e) => {
+                        const value = e.target.value.trim();
+                        enter(inviteCode(value, location.origin) || value);
+                      }}
+                    />
                   </label>
                 )}
                 <Check checked={age} set={confirm}>
@@ -85,6 +95,8 @@ export default function Contribute() {
                   disabled={!age || !mode}
                   onClick={() =>
                     run(async () => {
+                      const invite = inviteCode(code, location.origin);
+                      if (code && !invite) throw Error(controls[lang].invalidInvite);
                       const ref = document.referrer;
                       const source = code
                         ? "invite"
@@ -95,7 +107,7 @@ export default function Contribute() {
                             : /twitter|x\.com|facebook|instagram/.test(ref)
                               ? "social"
                               : "other";
-                      await api("session", { age, lang, code, source });
+                      await api("session", { age, lang, code: invite, source });
                       go(1);
                     })
                   }

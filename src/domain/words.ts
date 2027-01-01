@@ -209,7 +209,8 @@ export const controls = {
   en: {
     intro:
       "Write in any language. You can keep everything private. Gemini helps with questions and painting. You decide what to share.",
-    invite: "Invite code",
+    invite: "Invite code or link",
+    invalidInvite: "Paste the 14-character invite code or the full invitation link.",
     time: "Time & place",
     optional: "Both are optional. Choose a broad area or leave the place blank to stay off the map.",
     language: "Language",
@@ -234,7 +235,8 @@ export const controls = {
   },
   "zh-Hans": {
     intro: "你可以用任何语言书写，也可以将一切设为私密。Gemini 协助提问和绘画。分享什么由你决定。",
-    invite: "邀请码",
+    invite: "邀请码或链接",
+    invalidInvite: "请粘贴 14 位邀请码或完整的邀请链接。",
     time: "时间和地点",
     optional: "两项均可留空。选择大致区域，或将地点留空以免显示在地图上。",
     language: "语言",
@@ -260,7 +262,8 @@ export const controls = {
   es: {
     intro:
       "Escribe en cualquier idioma. Puedes mantener todo en privado. Gemini ayuda con preguntas e ilustraciones. Tú decides qué compartir.",
-    invite: "Código de invitación",
+    invite: "Código o enlace de invitación",
+    invalidInvite: "Pega el código de 14 caracteres o el enlace de invitación completo.",
     time: "Tiempo y lugar",
     optional:
       "Ambos son opcionales. Elige una zona amplia o deja el lugar vacío para no aparecer en el mapa.",
@@ -287,7 +290,8 @@ export const controls = {
   ja: {
     intro:
       "どの言語でも書けます。すべて非公開にもできます。Gemini が質問と絵を手伝います。何を共有するかはあなたが決めます。",
-    invite: "招待コード",
+    invite: "招待コードまたはリンク",
+    invalidInvite: "14文字の招待コードか、招待リンク全体を貼り付けてください。",
     time: "時と場所",
     optional: "どちらも任意です。大まかな地域を選ぶか、地図に載せない場合は空欄にしてください。",
     language: "言語",
@@ -313,7 +317,8 @@ export const controls = {
   fr: {
     intro:
       "Écrivez dans la langue de votre choix. Vous pouvez tout garder privé. Gemini aide à poser des questions et à peindre. Vous choisissez ce que vous partagez.",
-    invite: "Code d’invitation",
+    invite: "Code ou lien d’invitation",
+    invalidInvite: "Collez le code de 14 caractères ou le lien d’invitation complet.",
     time: "Date et lieu",
     optional:
       "Ces deux champs sont facultatifs. Choisissez une zone ou laissez le lieu vide pour rester hors de la carte.",
