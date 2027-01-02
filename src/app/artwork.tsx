@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { EntryKind, SiteLocale } from "../domain/model";
 import { controls, ui, words } from "../domain/words";
 import { api, useTask, type View } from "./client";
@@ -17,6 +17,8 @@ type ArtworkCopy = {
   staysPrivate: string;
   sceneHeading: string;
   spritePromptLabel: string;
+  publishSpriteAndWords: string;
+  emptySpriteNote: string;
   summary: (sprites: number, includeCard: boolean, photos: number, displayName: string) => string;
 };
 
@@ -27,6 +29,9 @@ const artworkCopy: Record<SiteLocale, ArtworkCopy> = {
     staysPrivate: "Stays private",
     sceneHeading: "Keepsake card scene",
     spritePromptLabel: "Sprite subject",
+    publishSpriteAndWords: "Publish this sprite and these words on the atlas",
+    emptySpriteNote:
+      "No sprite was painted for this entry, so it stays private. You can repaint sprites above with your own key.",
     summary: (sprites, includeCard, photos, displayName) => {
       if (sprites === 0) {
         return "Going to review: no sprites selected yet. Visitors can see all chosen entries come from the same person across planes.";
@@ -45,6 +50,8 @@ const artworkCopy: Record<SiteLocale, ArtworkCopy> = {
     staysPrivate: "保持私密",
     sceneHeading: "纪念卡画面描述",
     spritePromptLabel: "图标画面描述",
+    publishSpriteAndWords: "在地图上公开这个图标和这段文字",
+    emptySpriteNote: "这条记录没有绘制出图标，因此保持私密。你可以在上方用自己的密钥重画图标。",
     summary: (sprites, includeCard, photos, displayName) => {
       if (sprites === 0) {
         return "待审核内容：尚未选择图标。访问者可以看到所有选中的条目来自同一位作者（跨不同层面）。";
@@ -63,6 +70,9 @@ const artworkCopy: Record<SiteLocale, ArtworkCopy> = {
     staysPrivate: "Queda en privado",
     sceneHeading: "Escena de la tarjeta recuerdo",
     spritePromptLabel: "Motivo del icono",
+    publishSpriteAndWords: "Publicar este icono y estas palabras en el atlas",
+    emptySpriteNote:
+      "No se pintó un icono para esta entrada, por lo que queda en privado. Puedes repintar los iconos arriba con tu propia clave.",
     summary: (sprites, includeCard, photos, displayName) => {
       if (sprites === 0) {
         return "Para revisión: ningún icono elegido aún. Quienes visiten el atlas podrán ver que todas las entradas elegidas son de la misma persona en los distintos planos.";
@@ -81,6 +91,9 @@ const artworkCopy: Record<SiteLocale, ArtworkCopy> = {
     staysPrivate: "非公開のまま",
     sceneHeading: "記念カードの情景",
     spritePromptLabel: "絵のモチーフ",
+    publishSpriteAndWords: "この絵と言葉を地図に公開する",
+    emptySpriteNote:
+      "この項目には絵が描かれなかったため非公開のままになります。上からご自身のキーで絵を描き直せます。",
     summary: (sprites, includeCard, photos, displayName) => {
       if (sprites === 0) {
         return "審査へ送る内容：まだ絵が選ばれていません。選ばれた項目は、層をまたいで同じ人によるものとして表示されます。";
@@ -99,6 +112,9 @@ const artworkCopy: Record<SiteLocale, ArtworkCopy> = {
     staysPrivate: "Reste privé",
     sceneHeading: "Scène de la carte souvenir",
     spritePromptLabel: "Sujet de l’icône",
+    publishSpriteAndWords: "Publier cette icône et ces mots sur l’atlas",
+    emptySpriteNote:
+      "Aucune icône n’a été peinte pour cette entrée, elle reste donc privée. Vous pouvez repeindre les icônes ci-dessus avec votre propre clé.",
     summary: (sprites, includeCard, photos, displayName) => {
       if (sprites === 0) {
         return "En attente de modération : aucune icône choisie pour le moment. Les visiteurs pourront voir que toutes les entrées choisies viennent de la même personne à travers les plans.";
@@ -184,16 +200,26 @@ export function Artwork({
   lang,
   onChange,
   done,
+  onBusyChange,
 }: {
   view: View;
   lang: SiteLocale;
   onChange: (v: View) => void;
   done: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const w = words[lang];
   const u = ui[lang];
   const ctrl = controls[lang];
   const c2 = artworkCopy[lang];
+  const contributeExtra = u.contribute as typeof u.contribute & {
+    publishSpriteAndWords?: string;
+    emptySpriteNote?: string;
+  };
+  const publishSpriteAndWordsLabel =
+    contributeExtra.publishSpriteAndWords ?? c2.publishSpriteAndWords;
+  const emptySpriteNoteLabel =
+    contributeExtra.emptySpriteNote ?? c2.emptySpriteNote;
   const { contribution: c, entries, card, sheet, links } = view;
 
   const [scene, setScene] = useState(card?.currentScenePrompt ?? "");
@@ -215,11 +241,20 @@ export function Artwork({
   const [includeCard, attach] = useState(false);
   const [rights, agree] = useState(false);
   const [name, attribute] = useState("");
-  const { busy, run, notice } = useTask();
+  const { busy, error, clearError, run } = useTask();
   const [message, say] = useState("");
   const [paintingTarget, setPaintingTarget] = useState<"card" | "sheet" | null>(null);
   const [loaded, markLoaded] = useState<Record<string, boolean>>({});
   const painting = paintingTarget !== null;
+  const onBusyChangeRef = useRef(onBusyChange);
+  onBusyChangeRef.current = onBusyChange;
+
+  useEffect(() => {
+    onBusyChangeRef.current?.(busy || painting);
+    return () => {
+      onBusyChangeRef.current?.(false);
+    };
+  }, [busy, painting]);
 
   useEffect(() => {
     setScene(card?.currentScenePrompt ?? "");
@@ -638,8 +673,9 @@ export function Artwork({
 
             <div className={s.entryList}>
               {entries.map((entry) => {
-                const spriteKey = entry.sprite.r2Key!;
-                const isEndorsed = sprites.includes(entry.id);
+                const spriteKey = entry.sprite.r2Key;
+                const hasSprite = Boolean(spriteKey && links[spriteKey]);
+                const isEndorsed = hasSprite && sprites.includes(entry.id);
                 const firstPhoto = entry.media[0];
                 return (
                   <article
@@ -647,18 +683,23 @@ export function Artwork({
                     className={share ? `${s.entryRow} ${s.entryRowShare}` : s.entryRow}
                   >
                     <div className={s.spriteSlot}>
-                      <img
-                        className={s.spriteImg}
-                        alt={w.sprite}
-                        ref={imgRefFor(spriteKey)}
-                        {...previewHandlers(spriteKey)}
-                      />
+                      {hasSprite && spriteKey ? (
+                        <img
+                          className={s.spriteImg}
+                          alt={w.sprite}
+                          ref={imgRefFor(spriteKey)}
+                          {...previewHandlers(spriteKey)}
+                        />
+                      ) : (
+                        <div className={s.emptySpriteSlot} aria-hidden="true" />
+                      )}
                     </div>
 
                     <div className={s.entryBody}>
                       <Words
                         text={entry.rawText}
                         lang={entry.originalLanguage}
+                        size="words"
                         className={s.entryWords}
                       />
                       <HonestLine
@@ -667,6 +708,9 @@ export function Artwork({
                         time={entry.time}
                         place={entry.place}
                       />
+                      {!hasSprite && !share && (
+                        <p className={s.emptySpriteNote}>{emptySpriteNoteLabel}</p>
+                      )}
                       {entry.media.length > 0 && (
                         <div className={s.entryPhotoWrap}>
                           {entry.media.map((m) => (
@@ -699,23 +743,29 @@ export function Artwork({
 
                     {share && (
                       <div className={s.entryConsent}>
-                        <div className={s.consentCheck}>
-                          <Check
-                            disabled={!loaded[spriteKey]}
-                            checked={isEndorsed}
-                            set={(checked) => {
-                              if (checked) {
-                                endorse([...sprites, entry.id]);
-                              } else {
-                                endorse(sprites.filter((id) => id !== entry.id));
-                                include(photos.filter((id) => id !== entry.id));
-                              }
-                            }}
-                          >
-                            {w.approve} · {w.sprite} + {w.edit}
-                          </Check>
-                        </div>
-                        {!isEndorsed && <p className={s.privateCue}>{c2.staysPrivate}</p>}
+                        {hasSprite && spriteKey ? (
+                          <>
+                            <div className={s.consentCheck}>
+                              <Check
+                                disabled={!loaded[spriteKey]}
+                                checked={isEndorsed}
+                                set={(checked) => {
+                                  if (checked) {
+                                    endorse([...sprites, entry.id]);
+                                  } else {
+                                    endorse(sprites.filter((id) => id !== entry.id));
+                                    include(photos.filter((id) => id !== entry.id));
+                                  }
+                                }}
+                              >
+                                {publishSpriteAndWordsLabel}
+                              </Check>
+                            </div>
+                            {!isEndorsed && <p className={s.privateCue}>{c2.staysPrivate}</p>}
+                          </>
+                        ) : (
+                          <p className={s.emptySpriteNote}>{emptySpriteNoteLabel}</p>
+                        )}
                       </div>
                     )}
                   </article>
@@ -810,10 +860,17 @@ export function Artwork({
         </>
       )}
 
+      {error && (
+        <div role="alert" data-inline="true" className={s.inlineErrorBar}>
+          <p className={s.inlineErrorText}>{error}</p>
+          <button type="button" className={`quiet ${s.dismissBtn}`} onClick={clearError}>
+            {u.common.close}
+          </button>
+        </div>
+      )}
       <p role="status" className={s.statusMessage}>
-        {message}
+        {message || (busy && !painting ? u.common.working : "")}
       </p>
-      {notice}
     </fieldset>
   );
 }

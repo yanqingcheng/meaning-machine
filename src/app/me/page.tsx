@@ -27,6 +27,7 @@ import { PlacePicker } from "../ui/PlacePicker";
 import { Print } from "../ui/Print";
 import { TimeField } from "../ui/TimeField";
 import { Words } from "../ui/Words";
+import { WritingPage } from "../ui/WritingPage";
 import styles from "./me.module.css";
 
 type MeMicroCopy = {
@@ -227,6 +228,8 @@ export default function Me() {
   const [returnLink, setReturnLink] = useState("");
   const [returnCopied, setReturnCopied] = useState(false);
   const [view, setView] = useState<View | null>(null);
+  const [artworkBusy, setArtworkBusy] = useState(false);
+  const activeViewIdRef = useRef<string | null>(null);
 
   const [composerOpen, setComposerOpen] = useState(false);
   const [memoryText, setMemoryText] = useState("");
@@ -328,16 +331,36 @@ export default function Me() {
     const { token } = await api<{ token: string }>("me/recovery", {});
     const url = location.origin + "/me/recover/link#" + token;
     setReturnLink(url);
-    try {
-      await navigator.clipboard?.writeText(url);
-      setReturnCopied(true);
-    } catch {
-      setReturnCopied(false);
+    setReturnCopied(false);
+    if (
+      typeof navigator !== "undefined" &&
+      typeof navigator.clipboard?.writeText === "function"
+    ) {
+      try {
+        await navigator.clipboard.writeText(url);
+        setReturnCopied(true);
+      } catch {
+        setReturnCopied(false);
+      }
     }
   }
 
-  function openComposerAndScroll() {
+  function closeArtwork() {
+    activeViewIdRef.current = null;
+    setArtworkBusy(false);
     setView(null);
+    void run(refresh);
+  }
+
+  function handleArtworkChange(nextView: View) {
+    if (activeViewIdRef.current !== nextView.contribution.id) return;
+    setView(nextView);
+  }
+
+  function openComposerAndScroll() {
+    if (activeViewIdRef.current !== null) {
+      closeArtwork();
+    }
     setComposerOpen(true);
     window.requestAnimationFrame(() => {
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -393,6 +416,12 @@ export default function Me() {
 
   async function handleCopyInvite(code: string) {
     const url = location.origin + "/contribute?invite=" + encodeURIComponent(code);
+    if (
+      typeof navigator === "undefined" ||
+      typeof navigator.clipboard?.writeText !== "function"
+    ) {
+      throw new Error(u.common.retry);
+    }
     await navigator.clipboard.writeText(url);
     markInviteCopied(code);
   }
@@ -432,6 +461,8 @@ export default function Me() {
 
   function openBundleArtwork(bundle: View) {
     setComposerOpen(false);
+    activeViewIdRef.current = bundle.contribution.id;
+    setArtworkBusy(false);
     setView(bundle);
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
@@ -594,7 +625,7 @@ export default function Me() {
               variant={isDesktop ? "wall" : "banner"}
               className={isDesktop ? styles.wallDesktop : styles.wallMobile}
             >
-              <Print src={card.url} alt={w.card} maxHeight="68svh" />
+              <Print src={card.url} alt={w.card} maxHeight="min(52svh, 30rem)" />
             </GouacheWashWall>
             <div className={styles.belowWall}>
               <a
@@ -621,18 +652,17 @@ export default function Me() {
                 <button
                   type="button"
                   className={`quiet ${styles.backButton}`}
-                  onClick={() => setView(null)}
+                  disabled={busy || artworkBusy}
+                  onClick={closeArtwork}
                 >
                   {w.back}
                 </button>
                 <Artwork
                   view={view}
                   lang={lang}
-                  onChange={setView}
-                  done={() => {
-                    setView(null);
-                    void run(refresh);
-                  }}
+                  onChange={handleArtworkChange}
+                  onBusyChange={setArtworkBusy}
+                  done={closeArtwork}
                 />
               </section>
             ) : (

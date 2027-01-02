@@ -122,7 +122,12 @@
 }
 
 .rail .wallDesktop {
-  padding: clamp(32px, 8%, 68px) 15% clamp(76px, 16%, 124px) 13%;
+  flex: 1 0 auto;
+  min-height: 22rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(1.5rem, 4svh, 3.5rem) 15% clamp(5.5rem, 15%, 7.5rem) 13%;
 }
 
 .wallMobile {
@@ -131,12 +136,13 @@
 
 /* Crisp neutral-white paper strip below the painted wall (never text over paint) */
 .belowWall {
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: var(--s3);
-  padding: var(--s5) clamp(1.25rem, 4vw, 2.5rem) var(--s6);
+  gap: var(--s2);
+  padding: var(--s4) clamp(1.25rem, 4vw, 2.5rem) var(--s5);
   background: var(--paper);
 }
 
