@@ -2,12 +2,14 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { anchors } from "./words";
 import { contrast, palette } from "./palette";
+import type { Bundle, CardPalette, Entry } from "./model";
 import {
   googleGateAvailable,
   sheetRatio,
   grid,
   honestTime,
   paintState,
+  project,
   slices,
   transition,
 } from "./policy";
@@ -200,5 +202,182 @@ describe("multilingual honestTime parsing", () => {
         basis: "user_stated",
       });
     }
+  });
+});
+
+describe("project() spritePalette and INV-1 card privacy wall", () => {
+  const spritePal: CardPalette = {
+    paperTint: "#fff1ec",
+    deepInk: "#684b40",
+    mutedTone: "#85675c",
+    primaryPigment: "#d96d43",
+    accentPigment: "#2d5a7b",
+    isDarkDominant: false,
+  };
+  const cardPal: CardPalette = {
+    paperTint: "#e8f9fd",
+    deepInk: "#365962",
+    mutedTone: "#52757f",
+    primaryPigment: "#2e6e7d",
+    accentPigment: "#df7d4a",
+    isDarkDominant: false,
+  };
+
+  function makeApprovedBundle(opts: {
+    shareKeepsakeCard: boolean;
+    cardEndorsed: boolean;
+    spritePalette?: CardPalette | null;
+  }): { bundle: Bundle; entry: Entry } {
+    const entry: Entry = {
+      id: "e1",
+      publicId: "pub1",
+      ownerUid: "u1",
+      contributionId: "c1",
+      visibility: "public",
+      kind: "ideal",
+      createdAt: 1,
+      updatedAt: 1,
+      originalLanguage: "en",
+      interviewTranscript: [],
+      rawText: "Morning tea by the window.",
+      media: [],
+      time: null,
+      place: place("ideal", "Kyoto, Japan"),
+      sprite: {
+        spriteSheetId: "s1",
+        cellIndex: 0,
+        r2Key: "private/u1/s.webp",
+        palette: opts.spritePalette,
+        draftedPrompt: "A ceramic teapot",
+        currentPrompt: "A ceramic teapot",
+        endorsedForPublic: true,
+      },
+      sharePhotoPublicly: false,
+      translations: {},
+      personal: { userThreads: [], handleWithCare: false },
+    };
+
+    const bundle: Bundle = {
+      contribution: {
+        id: "c1",
+        ownerUid: "u1",
+        phase: "approved",
+        revision: "r1",
+        cardEndorsed: opts.cardEndorsed,
+        createdAt: 1,
+        updatedAt: 1,
+        promptTemplateVersion: "v1",
+        entryIds: ["e1"],
+        cardId: "card1",
+        spriteSheetId: "s1",
+        sharing: {
+          visibility: "public",
+          shareDisplayName: null,
+          shareKeepsakeCard: opts.shareKeepsakeCard,
+          rightsConsentConfirmed: true,
+        },
+        review: {
+          status: "approved",
+          decidedByUid: "owner1",
+          decidedAt: 10,
+        },
+      },
+      entries: [entry],
+      card: {
+        id: "card1",
+        ownerUid: "u1",
+        contributionId: "c1",
+        createdAt: 1,
+        updatedAt: 1,
+        status: "ready",
+        styleVersion: "cheng-gouache-v1",
+        aspectRatio: "3:4",
+        draftedScenePrompt: "Tea scene",
+        currentScenePrompt: "Tea scene",
+        scenePromptEditedByUser: false,
+        selectedVersionIndex: 0,
+        versions: [
+          {
+            attemptNumber: 1,
+            fundingSource: "project_free",
+            idempotencyKey: "k1",
+            scenePromptUsed: "Tea scene",
+            modelId: "gemini-nano-banana-3",
+            r2Key: "private/u1/card.webp",
+            thumbR2Key: "private/u1/thumb.webp",
+            palette: cardPal,
+            createdAt: 1,
+          },
+        ],
+      },
+      sheet: {
+        id: "s1",
+        ownerUid: "u1",
+        contributionId: "c1",
+        createdAt: 1,
+        updatedAt: 1,
+        status: "ready",
+        grid: "1x1",
+        fundingSource: "project_free",
+        idempotencyKey: "sk1",
+        sheetR2Key: "private/u1/sheet.webp",
+        cells: [
+          {
+            cellIndex: 0,
+            entryId: "e1",
+            entryKind: "ideal",
+            draftedPrompt: "A ceramic teapot",
+            currentPrompt: "A ceramic teapot",
+            slicedR2Key: "private/u1/s.webp",
+          },
+        ],
+      },
+    };
+    return { bundle, entry };
+  }
+
+  it("exposes spritePalette while keeping cardPalette and cardImageUrl null when shareKeepsakeCard is false", () => {
+    const { bundle, entry } = makeApprovedBundle({
+      shareKeepsakeCard: false,
+      cardEndorsed: false,
+      spritePalette: spritePal,
+    });
+    const pin = project(bundle, entry, "grp1", (k) => "/" + k);
+    expect(pin).not.toBeNull();
+    expect(pin!.spritePalette).toEqual(spritePal);
+    expect(pin!.cardPalette).toBeNull();
+    expect(pin!.cardImageUrl).toBeNull();
+  });
+
+  it("INV-1 never leaks private cardPalette into spritePalette on legacy entries when shareKeepsakeCard is false", () => {
+    const { bundle, entry } = makeApprovedBundle({
+      shareKeepsakeCard: false,
+      cardEndorsed: true,
+      spritePalette: undefined,
+    });
+    const pin = project(bundle, entry, "grp1", (k) => "/" + k);
+    expect(pin).not.toBeNull();
+    expect(pin!.spritePalette).toBeNull();
+    expect(pin!.cardPalette).toBeNull();
+  });
+
+  it("falls back to public cardPalette only when the card itself is shared and spritePalette is absent", () => {
+    const legacy = makeApprovedBundle({
+      shareKeepsakeCard: true,
+      cardEndorsed: true,
+      spritePalette: undefined,
+    });
+    const legacyPin = project(legacy.bundle, legacy.entry, "grp1", (k) => "/" + k);
+    expect(legacyPin!.spritePalette).toEqual(cardPal);
+    expect(legacyPin!.cardPalette).toEqual(cardPal);
+
+    const modern = makeApprovedBundle({
+      shareKeepsakeCard: true,
+      cardEndorsed: true,
+      spritePalette: spritePal,
+    });
+    const modernPin = project(modern.bundle, modern.entry, "grp1", (k) => "/" + k);
+    expect(modernPin!.spritePalette).toEqual(spritePal);
+    expect(modernPin!.cardPalette).toEqual(cardPal);
   });
 });

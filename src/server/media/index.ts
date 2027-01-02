@@ -7,10 +7,10 @@ import {
   ListObjectsV2Command,
 } from "@aws-sdk/client-s3";
 import { slices } from "../../domain/policy";
-import { palette } from "../../domain/palette";
+import { palette, spritePalette } from "../../domain/palette";
 import { local, ensure } from "../store";
 import { sign } from "../auth";
-import type { PublicAtlasPin } from "../../domain/model";
+import type { CardPalette, PublicAtlasPin } from "../../domain/model";
 const globalMedia = globalThis as typeof globalThis & { mmMedia?: Map<string, Buffer> };
 const media = (globalMedia.mmMedia ??= new Map());
 export const snapshotKey = "atlas/v1/snapshot.json";
@@ -520,6 +520,15 @@ export async function split(input: Buffer, count: number) {
       return image.webp({ quality: 92, alphaQuality: 100 }).toBuffer();
     }),
   );
+}
+export async function spriteColors(spriteWebp: Buffer): Promise<CardPalette> {
+  const data = await sharp(spriteWebp)
+    .toColourspace("srgb")
+    .ensureAlpha()
+    .resize(48, 48)
+    .raw()
+    .toBuffer();
+  return spritePalette(data);
 }
 export async function cardFiles(input: Buffer) {
   const img = sharp(input).flatten({ background: "#fff" }).toColourspace("srgb");

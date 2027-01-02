@@ -73,6 +73,7 @@ export interface Entry {
     spriteSheetId: string | null;
     cellIndex: number | null;
     r2Key: string | null;
+    palette?: CardPalette | null;
     draftedPrompt: string | null;
     currentPrompt: string | null;
     endorsedForPublic: boolean;
@@ -233,6 +234,7 @@ export interface PublicAtlasPin {
   translations: Partial<Record<SiteLocale, string>>;
 
   spriteUrl: string;
+  spritePalette?: CardPalette | null;
   cardImageUrl: string | null;
   cardThumbUrl: string | null;
   cardPalette: CardPalette | null;

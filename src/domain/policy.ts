@@ -415,6 +415,7 @@ export function project(
     originalText: e.rawText,
     translations,
     spriteUrl: url("sprite"),
+    spritePalette: e.sprite.palette ?? v?.palette ?? null,
     cardImageUrl: v ? url("card") : null,
     cardThumbUrl: v ? url("thumb") : null,
     cardPalette: v?.palette ?? null,

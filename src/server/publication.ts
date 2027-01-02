@@ -2,7 +2,7 @@ import { z } from "zod";
 import { project, transition } from "../domain/policy";
 import { config, ensure, load, save, store, local, identity, type Tx } from "./store";
 import { random, type User } from "./auth";
-import { publicUrl, publish, put, read, remove, purge, snapshotKey } from "./media";
+import { publicUrl, publish, put, read, remove, purge, snapshotKey, spriteColors } from "./media";
 import { seed } from "./media/demo";
 import type { Bundle, PublicAtlasPin } from "../domain/model";
 import { id } from "./contribution";
@@ -37,10 +37,18 @@ async function copy(b: Bundle, group: string) {
   const pins: PublicAtlasPin[] = [];
   const { entries, card } = submitted(b);
   for (const e of entries) {
-    const pin = project(b, e, group, (k) => publicUrl(path(e.publicId, k)));
-    ensure(pin);
+    const initial = project(b, e, group, (k) => publicUrl(path(e.publicId, k)));
+    ensure(initial);
+    const spriteBytes = await read(e.sprite.r2Key!);
+    if (!e.sprite.palette) {
+      const extracted = await spriteColors(spriteBytes).catch(() => null);
+      if (extracted) e.sprite.palette = extracted;
+    }
+    const pin = e.sprite.palette
+      ? project(b, e, group, (k) => publicUrl(path(e.publicId, k)))!
+      : initial;
+    await put(path(pin.id, "sprite"), spriteBytes);
     const move = async (src: string, name: string) => put(path(pin.id, name), await read(src));
-    await move(e.sprite.r2Key!, "sprite");
     if (pin.cardImageUrl && card) {
       await move(card.r2Key, "card");
       await move(card.thumbR2Key, "thumb");
