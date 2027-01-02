@@ -12,10 +12,14 @@
   border-bottom: 1px solid color-mix(in srgb, var(--rule) 72%, transparent);
 }
 
+.headerWrap :global(header) {
+  padding-block: 10px;
+}
+
 .main {
   flex: 1;
   width: 100%;
-  padding: var(--s6) clamp(1rem, 4vw, 3rem) var(--s8);
+  padding: var(--s5) clamp(1rem, 4vw, 3rem) var(--s7);
   position: relative;
 }
 
@@ -88,8 +92,8 @@
 
 /* 3-column desktop editorial grid (Steps 1-4) & 2-column wide gallery grid (Steps 5-6) */
 .shell {
-  width: min(100%, 72rem);
-  margin: var(--s3) auto var(--s7);
+  width: min(100%, 76rem);
+  margin: var(--s2) auto var(--s7);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s5);
@@ -112,7 +116,7 @@
 .centerCol {
   min-width: 0;
   width: 100%;
-  max-width: 42rem;
+  max-width: 46rem;
   margin-inline: auto;
 }
 
@@ -124,31 +128,35 @@
 }
 
 @media (min-width: 60rem) {
+  .main {
+    padding-block-start: 2rem;
+  }
+
   .mobileProgress {
     display: none;
   }
 
   .shell {
-    grid-template-columns: minmax(9.5rem, 12rem) minmax(0, 42rem) minmax(2rem, 10rem);
+    grid-template-columns: minmax(9.5rem, 11.5rem) minmax(0, 46rem) minmax(2rem, 8rem);
     justify-content: center;
     align-items: start;
     gap: var(--s6);
-    margin-top: clamp(1.5rem, 4vh, 3.5rem);
+    margin-top: 0;
   }
 
   .shellWide {
-    grid-template-columns: minmax(9.5rem, 12rem) minmax(0, 54rem);
+    grid-template-columns: minmax(9.5rem, 11.5rem) minmax(0, 54rem);
     justify-content: center;
     align-items: start;
     gap: var(--s6);
-    margin-top: clamp(1rem, 3vh, 2.5rem);
+    margin-top: 0;
   }
 
   .desktopRail {
     display: block;
     position: sticky;
-    top: var(--s7);
-    padding-top: var(--s6);
+    top: var(--s6);
+    padding-top: var(--s4);
   }
 
   .rightMargin {
@@ -177,7 +185,7 @@
 .promptBlock {
   position: relative;
   isolation: isolate;
-  padding-top: var(--s3);
+  padding-top: var(--s2);
 }
 
 .promptSwatch {
@@ -230,7 +238,7 @@
 .promptLead {
   display: block;
   font-family: var(--serif);
-  font-size: clamp(2.1rem, 1.5rem + 2.6vw, 3.1rem);
+  font-size: clamp(1.85rem, 1.4rem + 1.8vw, 2.55rem);
   line-height: 1.14;
   font-weight: 400;
   letter-spacing: -0.02em;
@@ -239,7 +247,7 @@
 }
 
 .promptLeadLong {
-  font-size: clamp(1.8rem, 1.35rem + 1.8vw, 2.45rem);
+  font-size: clamp(1.55rem, 1.2rem + 1.4vw, 2.15rem);
   line-height: 1.2;
 }
 
@@ -253,10 +261,10 @@
   display: block;
   position: relative;
   z-index: 1;
-  margin: var(--s4) 0 0;
+  margin: var(--s3) 0 0;
   font-family: var(--serif);
-  font-size: clamp(1.22rem, 1.15rem + 0.35vw, 1.35rem);
-  line-height: 1.62;
+  font-size: clamp(1.12rem, 1.06rem + 0.28vw, 1.26rem);
+  line-height: 1.58;
   font-weight: 400;
   color: #263B45;
   text-wrap: pretty;
@@ -268,7 +276,7 @@
 }
 
 .promptRule {
-  margin-block: var(--s6) var(--s5);
+  margin-block: var(--s5) var(--s4);
 }
 
 .fieldsetReset {
@@ -552,7 +560,7 @@
 
 /* Footer navigation bar (sticky on mobile, in-flow on desktop) */
 .stepFooter {
-  margin-top: var(--s7);
+  margin-top: var(--s5);
   background: var(--paper);
 }
 
@@ -622,6 +630,58 @@
   .stepFooter .primaryBtn {
     padding-inline: var(--s4);
     min-height: 44px;
+  }
+}
+
+@media (max-width: 40rem) {
+  .headerWrap :global(header) {
+    padding-block: 6px;
+  }
+
+  .main {
+    padding-top: var(--s3);
+  }
+
+  .shell {
+    margin-top: 0;
+    gap: var(--s3);
+  }
+
+  .mobileProgress {
+    margin-bottom: 0;
+  }
+
+  .promptBlock {
+    padding-top: var(--s1);
+  }
+
+  .promptLead {
+    font-size: clamp(1.65rem, 1.35rem + 1.5vw, 2rem);
+    line-height: 1.15;
+  }
+
+  .promptLeadLong {
+    font-size: clamp(1.45rem, 1.2rem + 1.2vw, 1.75rem);
+    line-height: 1.2;
+  }
+
+  .promptBody {
+    margin-top: var(--s3);
+    font-size: 1.08rem;
+    line-height: 1.52;
+  }
+
+  :lang(zh) .promptBody,
+  :lang(ja) .promptBody {
+    line-height: 1.72;
+  }
+
+  .promptRule {
+    margin-block: var(--s4) var(--s3);
+  }
+
+  .stepFooter {
+    margin-top: var(--s4);
   }
 }
 

@@ -12,6 +12,7 @@ export type WritingPageProps = {
   lang?: string;
   siteLocale?: SiteLocale;
   ariaLabel: string;
+  placeholder?: string;
   maxLength?: number;
   minRows?: number;
   autoFocusDesktop?: boolean;
@@ -21,8 +22,8 @@ export type WritingPageProps = {
 
 /**
  * Clean margin-hairline auto-growing serif textarea for writing answers.
- * Shows no box border or placeholder, and reveals remaining character count
- * only in the final 300 characters.
+ * Shows no box border, supports an optional quiet placeholder cue, and reveals
+ * remaining character count only in the final 300 characters.
  */
 export function WritingPage({
   id,
@@ -31,6 +32,7 @@ export function WritingPage({
   lang,
   siteLocale = "en",
   ariaLabel,
+  placeholder,
   maxLength = 3000,
   minRows = 6,
   autoFocusDesktop = false,
@@ -74,6 +76,7 @@ export function WritingPage({
           lang={resolvedLang}
           dir="auto"
           aria-label={ariaLabel}
+          placeholder={placeholder}
           aria-describedby={showCount ? countId : undefined}
           rows={minRows}
           maxLength={maxLength}
