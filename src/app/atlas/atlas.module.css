@@ -2,6 +2,7 @@
    Cool neutral-white heavy cotton paper (#F4F6F7), strictly zero sepia. */
 
 .atlasStage {
+  --sheet-w: clamp(20.5rem, 26vw, 24.5rem);
   position: relative;
   min-height: 100svh;
   min-height: 100dvh;
@@ -57,6 +58,10 @@
   background: var(--paper-sunk);
 }
 
+.headerShareLabel {
+  display: inline;
+}
+
 .headerCta {
   border-radius: 999px;
   min-height: 44px;
@@ -76,7 +81,7 @@
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  min-height: clamp(500px, calc(100dvh - 66px), 980px);
+  min-height: 0;
 }
 
 /* Upper-left editorial title block (matching B4) */
@@ -89,7 +94,7 @@
   pointer-events: none;
 }
 
-.titleBlock h1 {
+.atlasTitle {
   margin: 0;
   font-family: var(--serif);
   font-size: clamp(2rem, 1.45rem + 2.2vw, 3.25rem);
@@ -97,6 +102,12 @@
   line-height: 1.06;
   letter-spacing: -0.022em;
   color: var(--ink);
+}
+
+.atlasTitle:lang(zh),
+.atlasTitle:lang(ja) {
+  line-height: 1.35;
+  letter-spacing: 0;
 }
 
 .planeSubtitle {
@@ -113,12 +124,24 @@
   position: relative;
   flex: 1 1 auto;
   width: 100%;
-  min-height: clamp(360px, 60vh, 660px);
-  overflow: hidden;
+  min-height: 0;
+  overflow: clip;
   user-select: none;
 }
 
+.sheetProbe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--sheet-w);
+  height: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .globeCanvas {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
@@ -140,7 +163,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .spritePin {
@@ -159,6 +182,7 @@
   background: transparent;
   color: var(--ink);
   pointer-events: auto;
+  touch-action: none;
   will-change: transform, opacity;
   transition: opacity 120ms linear;
 }
@@ -275,6 +299,7 @@
   border: 0;
   background: transparent;
   pointer-events: auto;
+  touch-action: none;
   display: grid;
   place-items: center;
   will-change: transform, opacity;
@@ -360,12 +385,12 @@
   gap: 10px;
 }
 
-/* 3-plane segmented pill (B4 style) */
+/* 3-plane segmented control (B4 crisp 3px rectangle) */
 .planeSwitch {
   display: inline-flex;
   align-items: center;
-  padding: 4px;
-  border-radius: 999px;
+  padding: 3px;
+  border-radius: var(--r);
   background: var(--paper-raised);
   border: 1.25px solid color-mix(in srgb, var(--ink) 55%, transparent);
   box-shadow: 0 2px 10px rgba(20, 37, 46, 0.06);
@@ -375,7 +400,7 @@
 .planeBtn {
   min-height: 40px;
   padding: 0 16px;
-  border-radius: 999px;
+  border-radius: 2px;
   border: 0;
   background: transparent;
   color: var(--ink);
@@ -442,7 +467,7 @@
 .ribbonRow {
   width: 100%;
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
 }
@@ -457,6 +482,8 @@
 
 .ribbonTrackBox {
   position: relative;
+  min-width: 0;
+  width: 100%;
   height: 36px;
   display: flex;
   align-items: center;
@@ -464,8 +491,8 @@
 
 .ribbonLine {
   position: absolute;
-  left: 6px;
-  right: 6px;
+  left: 9px;
+  right: 9px;
   top: 50%;
   height: 1.5px;
   background: color-mix(in srgb, var(--ink) 45%, transparent);
@@ -476,8 +503,8 @@
 
 .ribbonDots {
   position: absolute;
-  left: 6px;
-  right: 6px;
+  left: 9px;
+  right: 9px;
   top: 0;
   bottom: 0;
   pointer-events: none;
@@ -499,12 +526,17 @@
   transform: translate(-50%, -50%) scale(0.84);
 }
 
-.ribbonInput {
+.ribbonTrackBox .ribbonInput,
+input[type="range"].ribbonInput {
   position: relative;
   z-index: 2;
+  display: block;
   width: 100%;
+  max-width: none;
+  min-width: 0;
   height: 36px;
   margin: 0;
+  padding: 0;
   appearance: none;
   -webkit-appearance: none;
   background: transparent;
@@ -757,8 +789,11 @@
   z-index: 25;
   top: 84px;
   right: 24px;
-  bottom: 24px;
-  width: min(30rem, calc(100vw - 48px));
+  bottom: auto;
+  width: var(--sheet-w);
+  max-width: calc(100vw - 48px);
+  height: auto;
+  max-height: calc(100svh - 7rem);
   display: flex;
   flex-direction: column;
   background: #ffffff;
@@ -801,6 +836,7 @@
 
 .sheetScroll {
   flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 34px 28px 24px;
@@ -1051,6 +1087,18 @@
   margin-top: 8px;
 }
 
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .reportTextarea {
   min-height: 4.5rem;
   font-family: var(--sans);
@@ -1166,7 +1214,7 @@
   }
 
   .bottomDockWithSheet {
-    padding-right: calc(min(30rem, 42vw) + 40px);
+    padding-right: calc(var(--sheet-w) + 40px);
   }
 }
 
@@ -1180,7 +1228,7 @@
     max-width: none;
   }
 
-  .titleBlock h1 {
+  .atlasTitle {
     font-size: clamp(1.75rem, 6vw, 2.35rem);
   }
 
@@ -1188,10 +1236,6 @@
     margin-top: 4px;
     font-size: 0.875rem;
     max-width: 28rem;
-  }
-
-  .globeStage {
-    min-height: clamp(320px, 50svh, 520px);
   }
 
   .globeControls {
@@ -1206,6 +1250,8 @@
     right: 0;
     bottom: 0;
     width: 100%;
+    max-width: none;
+    height: auto;
     max-height: 88svh;
     border-radius: 12px 12px 0 0;
     border-bottom: 0;
@@ -1231,8 +1277,109 @@
   }
 }
 
-/* Small phones (375px): thumb-friendly controls & collapsible unplaced shelf */
-@media (max-width: 639px) {
+/* Short landscape viewports (e.g. 812x375 phone landscape): keep globe + controls on screen */
+@media (max-height: 500px) {
+  .headerWrap :global(header) {
+    padding-block: 4px;
+  }
+
+  .titleBlock {
+    position: absolute;
+    top: 8px;
+    left: 16px;
+    padding: 0;
+    max-width: 14rem;
+  }
+
+  .atlasTitle {
+    font-size: 1.35rem;
+  }
+
+  .planeSubtitle {
+    display: none;
+  }
+
+  .bottomDock {
+    gap: 6px;
+    padding: 2px 12px 6px;
+  }
+
+  .planeBtn {
+    min-height: 36px;
+    padding: 0 12px;
+    font-size: 0.84rem;
+  }
+
+  .wanderBtn {
+    min-height: 40px;
+    padding: 0 14px;
+    font-size: 0.84rem;
+  }
+
+  .ribbonTrackBox,
+  .ribbonTrackBox .ribbonInput,
+  input[type="range"].ribbonInput {
+    height: 28px;
+  }
+
+  .ribbonInput::-webkit-slider-runnable-track,
+  .ribbonInput::-moz-range-track {
+    height: 28px;
+  }
+
+  .ribbonInput::-webkit-slider-thumb {
+    margin-top: 5px;
+  }
+
+  .ribbonStatus {
+    font-size: 0.75rem;
+  }
+
+  .atlasFooter {
+    padding-block: 2px 6px;
+  }
+
+  .footerLinks a,
+  .footerAction {
+    min-height: 30px;
+  }
+}
+
+/* Small phones (<= 640px): single-row slim header, thumb-friendly controls & collapsible unplaced shelf */
+@media (max-width: 640px) {
+  .headerWrap :global(header) {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  .headerWrap :global(nav) {
+    flex-wrap: nowrap;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .headerShare {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .headerShareLabel {
+    display: none;
+  }
+
+  .headerCta {
+    padding: 0 14px;
+    font-size: 0.875rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
   .planeSwitch {
     width: 100%;
     max-width: 22rem;

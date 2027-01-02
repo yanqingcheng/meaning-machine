@@ -182,6 +182,7 @@ export function TimeRibbon({ pins, lang, stops, stopIndex, onChangeIndex }: Time
           <input
             type="range"
             className={styles.ribbonInput}
+            style={{ width: "100%" }}
             aria-label={ui[lang].atlas.throughYear}
             aria-valuetext={statusText}
             min={0}

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { locales, type EntryKind, type PublicAtlasPin, type SiteLocale } from "../../domain/model";
 import { pinPigment } from "../../domain/globe";
 import { languages, ui, words } from "../../domain/words";
@@ -48,12 +48,18 @@ export function ReadingSheet({
   const w = words[lang];
   const pigment = useMemo(() => pinPigment(pin), [pin]);
 
+  const reportFieldId = useId();
   const [spriteBroken, setSpriteBroken] = useState(false);
   const [isMobileSheet, setIsMobileSheet] = useState(false);
   const [reportBusy, setReportBusy] = useState(false);
   const [reportSent, setReportSent] = useState(false);
   const [reportError, setReportError] = useState("");
-  const closeRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const activePinIdRef = useRef<string>(pin.id);
+  activePinIdRef.current = pin.id;
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 59.99rem)");
@@ -63,11 +69,43 @@ export function ReadingSheet({
     return () => mq.removeEventListener("change", sync);
   }, []);
 
+  // Save triggering element on open, focus Close button, and restore focus on close
   useEffect(() => {
+    const active = document.activeElement;
+    previousFocusRef.current = active instanceof HTMLElement ? active : null;
+    closeBtnRef.current?.focus({ preventScroll: true });
+
+    return () => {
+      const target = previousFocusRef.current;
+      if (
+        target &&
+        target.isConnected &&
+        target.tabIndex >= 0 &&
+        target.getAttribute("aria-hidden") !== "true"
+      ) {
+        target.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      panelRef.current &&
+      !panelRef.current.contains(active)
+    ) {
+      previousFocusRef.current = active;
+    }
+
     setSpriteBroken(false);
     setReportBusy(false);
     setReportSent(false);
     setReportError("");
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
+    }
+    closeBtnRef.current?.focus({ preventScroll: true });
   }, [pin.id]);
 
   useEffect(() => {
@@ -75,17 +113,45 @@ export function ReadingSheet({
       if (e.key === "Escape") {
         e.preventDefault();
         onClose();
+        return;
+      }
+
+      if (e.key === "Tab" && isMobileSheet && panelRef.current) {
+        const focusables = Array.from(
+          panelRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
+          ),
+        ).filter((el) => {
+          if (el.getAttribute("aria-hidden") === "true") return false;
+          const details = el.closest("details");
+          if (details && !details.open && el.tagName !== "SUMMARY") return false;
+          return el.offsetParent !== null || el === document.activeElement;
+        });
+
+        if (focusables.length === 0) {
+          e.preventDefault();
+          closeBtnRef.current?.focus();
+          return;
+        }
+
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const current = document.activeElement;
+
+        if (e.shiftKey) {
+          if (current === first || !panelRef.current.contains(current)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (current === last || !panelRef.current.contains(current)) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
-
-  useEffect(() => {
-    if (window.matchMedia("(max-width: 59.99rem)").matches) {
-      closeRef.current?.focus();
-    }
-  }, [pin.id]);
+  }, [onClose, isMobileSheet]);
 
   const availableTranslations = useMemo(
     () =>
@@ -122,16 +188,21 @@ export function ReadingSheet({
     const form = e.currentTarget;
     const reason = String(new FormData(form).get("reason") ?? "").trim();
     if (!reason) return;
+    const submittedPinId = pin.id;
     setReportBusy(true);
     setReportError("");
     try {
-      await api("atlas/report", { publicEntryId: pin.id, reason });
+      await api("atlas/report", { publicEntryId: submittedPinId, reason });
+      if (activePinIdRef.current !== submittedPinId) return;
       setReportSent(true);
       form.reset();
     } catch (err) {
+      if (activePinIdRef.current !== submittedPinId) return;
       setReportError(err instanceof Error ? err.message : u.common.retry);
     } finally {
-      setReportBusy(false);
+      if (activePinIdRef.current === submittedPinId) {
+        setReportBusy(false);
+      }
     }
   }
 
@@ -139,6 +210,7 @@ export function ReadingSheet({
     <>
       <div className={styles.sheetBackdrop} onClick={onClose} aria-hidden="true" />
       <aside
+        ref={panelRef}
         className={styles.sheetPanel}
         role={isMobileSheet ? "dialog" : "region"}
         aria-modal={isMobileSheet ? true : undefined}
@@ -149,7 +221,7 @@ export function ReadingSheet({
         </div>
 
         <button
-          ref={closeRef}
+          ref={closeBtnRef}
           type="button"
           className={styles.sheetClose}
           aria-label={u.common.close}
@@ -158,7 +230,7 @@ export function ReadingSheet({
           <Icon name="close" size={20} />
         </button>
 
-        <div className={styles.sheetScroll}>
+        <div ref={scrollRef} className={styles.sheetScroll}>
           {!spriteBroken && pin.spriteUrl && (
             <div className={styles.sheetSpriteWrap}>
               <img
@@ -305,7 +377,11 @@ export function ReadingSheet({
                 </p>
               ) : (
                 <form className={styles.reportForm} onSubmit={(e) => void handleReportSubmit(e)}>
+                  <label htmlFor={reportFieldId} className={styles.srOnly}>
+                    {w.report}
+                  </label>
                   <textarea
+                    id={reportFieldId}
                     name="reason"
                     required
                     maxLength={600}
