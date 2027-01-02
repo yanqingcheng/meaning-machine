@@ -113,7 +113,7 @@ export function computeZoomOffsetScale(zoom: number, offsetZoom: number): number
   }
   if (zoom >= offsetZoom) return 1;
   const ratio = clamp(zoom / offsetZoom, 0, 1);
-  return Math.pow(ratio, 1.4);
+  return Math.pow(ratio, 1.8);
 }
 
 export function scalePinOffsetForZoom(

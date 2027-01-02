@@ -189,6 +189,18 @@ describe("global coarse places gazetteer", () => {
         precisionKm: 25,
       }),
     ).toBeNull();
+    // Blocks non-ASCII Unicode decimal digits (e.g. Arabic-Indic coordinates)
+    expect(isCoarsePublicLabel("٥١٫١٢٣٤٥، −٠٫٢٣٤٥٦")).toBe(false);
+    expect(
+      coerceHonestPlace("memory", "٥١٫١٢٣٤٥، −٠٫٢٣٤٥٦", {
+        publicLabel: "٥١٫١٢٣٤٥، −٠٫٢٣٤٥٦",
+        countryCode: null,
+        lat: 51.12345,
+        lng: -0.23456,
+        precision: "city",
+        precisionKm: 25,
+      }),
+    ).toBeNull();
     expect(
       coerceHonestPlace("ideal", "Baker St., London", {
         publicLabel: "Baker St., London",

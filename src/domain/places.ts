@@ -431,7 +431,7 @@ export function tryExactPlace(kind: EntryKind, label: string): HonestPlace | nul
   };
 }
 
-const COARSE_FORBIDDEN_DIGITS = /[0-9\uFF10-\uFF19]/;
+const COARSE_FORBIDDEN_DIGITS = /\p{Nd}/u;
 const COARSE_FORBIDDEN_CONTACT = /@|https?:\/\/|www\.|mailto:/i;
 const COARSE_FORBIDDEN_COORDS = /[°′″]|[(\uFF08][^)\uFF09]*[^\p{L}\s][^)\uFF09]*[)\uFF09]/u;
 const COARSE_FORBIDDEN_MARKERS =
