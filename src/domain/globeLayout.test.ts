@@ -5,12 +5,19 @@ import { describe, expect, it } from "vitest";
 import world from "world-atlas/countries-110m.json";
 import { alpha2FromIsoNumeric } from "./globe";
 import {
+  advanceSpotSelections,
   buildSpotLayout,
+  computeLandFitSpots,
   computeMinSep,
   computePinOffsets,
+  isStrictLandFit,
+  materializeSpotPlacements,
+  reconcileSpotSelections,
+  selectSpotVisibleIds,
   shouldDrawLeaderLine,
   zoomBucketFor,
   type LandClassifier,
+  type LandFitPinInput,
   type ProjectedPinInput,
 } from "./globeLayout";
 import type { PublicAtlasPin } from "./model";
@@ -463,5 +470,491 @@ describe("buildSpotLayout: tight low-zoom spot capping", () => {
     expect(new Set(layout.shownPins.map((p) => p.publicGroupId)).size).toBe(3);
     expect(layout.clusters).toHaveLength(1);
     expect(layout.clusters[0].overflowCount).toBe(1);
+  });
+});
+
+describe("computeLandFitSpots: strict land-fit capacity (zero offshore pins)", () => {
+  it("caps 2 UK pins on a 375px phone at 1x zoom to capacity 1 centered on GB with a +1 overflow pool", () => {
+    const cx = 187.5;
+    const cy = 200;
+    const radius = 154;
+    const projection = geoOrthographic()
+      .scale(radius)
+      .translate([cx, cy])
+      .rotate([2, -54, 0])
+      .clipAngle(90);
+
+    const ukAnchor = projection([-2, 54])!;
+    const pins: LandFitPinInput[] = [
+      {
+        id: "chessboard",
+        publicGroupId: "person-a",
+        ax: ukAnchor[0],
+        ay: ukAnchor[1],
+        lat: 54,
+        lng: -2,
+        countryCode: "GB",
+      },
+      {
+        id: "turkey",
+        publicGroupId: "person-a",
+        ax: ukAnchor[0],
+        ay: ukAnchor[1],
+        lat: 54,
+        lng: -2,
+        countryCode: "GB",
+      },
+    ];
+
+    const spots = computeLandFitSpots(pins, {
+      cx,
+      cy,
+      radius,
+      zoom: 1,
+      classifyLand: makeWorldClassifier(projection),
+      hasCountryPolygon: (code) => countryByAlpha2.has(code.toUpperCase()),
+    });
+
+    expect(spots).toHaveLength(1);
+    expect(spots[0].capacity).toBe(1);
+    expect(spots[0].overflowCount).toBe(1);
+    expect(spots[0].pool.map((p) => p.id)).toEqual(["chessboard", "turkey"]);
+    expect(spots[0].slots).toHaveLength(1);
+    expect(spots[0].slots[0].x).toBeCloseTo(ukAnchor[0], 4);
+    expect(spots[0].slots[0].y).toBeCloseTo(ukAnchor[1], 4);
+    expect(spots[0].slots[0].offCountry).toBe(false);
+    expect(spots[0].slots[0].needsTether).toBe(false);
+
+    const selections = reconcileSpotSelections(spots, new Map(), null, () => 0);
+    const materialized = materializeSpotPlacements(spots, selections);
+    expect(materialized.visiblePinIds.size).toBe(1);
+    expect(materialized.clusters).toHaveLength(1);
+    expect(materialized.clusters[0].overflowCount).toBe(1);
+
+    const visibleId = Array.from(materialized.visiblePinIds)[0];
+    const off = materialized.offsets.get(visibleId)!;
+    expect(off.dx).toBe(0);
+    expect(off.dy).toBe(0);
+    expect(off.offCountry).toBe(false);
+    expect(off.needsTether).toBe(false);
+  });
+
+  it("reveals both UK pins cleanly inside GB at 2.6x zoom on a 375px phone and removes the +1 badge", () => {
+    const cx = 187.5;
+    const cy = 200;
+    const zoom = 2.6;
+    const radius = 154 * zoom;
+    const projection = geoOrthographic()
+      .scale(radius)
+      .translate([cx, cy])
+      .rotate([2, -54, 0])
+      .clipAngle(90);
+
+    const classify = makeWorldClassifier(projection);
+    const ukAnchor = projection([-2, 54])!;
+    const pins: LandFitPinInput[] = [
+      {
+        id: "chessboard",
+        publicGroupId: "person-a",
+        ax: ukAnchor[0],
+        ay: ukAnchor[1],
+        lat: 54,
+        lng: -2,
+        countryCode: "GB",
+      },
+      {
+        id: "turkey",
+        publicGroupId: "person-a",
+        ax: ukAnchor[0],
+        ay: ukAnchor[1],
+        lat: 54,
+        lng: -2,
+        countryCode: "GB",
+      },
+    ];
+
+    const spots = computeLandFitSpots(pins, {
+      cx,
+      cy,
+      radius,
+      zoom,
+      classifyLand: classify,
+      hasCountryPolygon: (code) => countryByAlpha2.has(code.toUpperCase()),
+    });
+
+    expect(spots).toHaveLength(1);
+    expect(spots[0].capacity).toBe(2);
+    expect(spots[0].overflowCount).toBe(0);
+
+    const selections = reconcileSpotSelections(spots, new Map(), null, () => 0);
+    const materialized = materializeSpotPlacements(spots, selections);
+    expect(materialized.visiblePinIds.size).toBe(2);
+    expect(materialized.clusters).toHaveLength(0);
+
+    for (const pin of pins) {
+      const off = materialized.offsets.get(pin.id)!;
+      expect(classify(pin.ax + off.dx, pin.ay + off.dy, "GB")).toBe("own-country");
+      expect(off.offCountry).toBe(false);
+      expect(off.needsTether).toBe(false);
+    }
+  });
+
+  it("keeps capacity 2 (symmetric pair) + 1 overflow for 3 UK pins at 2.6x zoom", () => {
+    const cx = 187.5;
+    const cy = 200;
+    const zoom = 2.6;
+    const radius = 154 * zoom;
+    const projection = geoOrthographic()
+      .scale(radius)
+      .translate([cx, cy])
+      .rotate([2, -54, 0])
+      .clipAngle(90);
+
+    const classify = makeWorldClassifier(projection);
+    const ukAnchor = projection([-2, 54])!;
+    const pins: LandFitPinInput[] = ["p1", "p2", "p3"].map((id) => ({
+      id,
+      publicGroupId: `grp-${id}`,
+      ax: ukAnchor[0],
+      ay: ukAnchor[1],
+      lat: 54,
+      lng: -2,
+      countryCode: "GB",
+    }));
+
+    const spots = computeLandFitSpots(pins, {
+      cx,
+      cy,
+      radius,
+      zoom,
+      classifyLand: classify,
+      hasCountryPolygon: (code) => countryByAlpha2.has(code.toUpperCase()),
+    });
+
+    expect(spots).toHaveLength(1);
+    expect(spots[0].capacity).toBe(2);
+    expect(spots[0].overflowCount).toBe(1);
+    for (const slot of spots[0].slots) {
+      expect(classify(slot.x, slot.y, "GB")).toBe("own-country");
+      expect(slot.offCountry).toBe(false);
+    }
+  });
+
+  it("fits 2 and 3 pins cleanly inside a large country (US at 1x phone zoom) with zero overflow", () => {
+    const cx = 187.5;
+    const cy = 200;
+    const radius = 154;
+    const projection = geoOrthographic()
+      .scale(radius)
+      .translate([cx, cy])
+      .rotate([98, -39, 0])
+      .clipAngle(90);
+
+    const classify = makeWorldClassifier(projection);
+    const usAnchor = projection([-98, 39])!;
+
+    for (const count of [2, 3]) {
+      const pins: LandFitPinInput[] = Array.from({ length: count }, (_, i) => ({
+        id: `us-${i}`,
+        publicGroupId: `grp-${i}`,
+        ax: usAnchor[0],
+        ay: usAnchor[1],
+        lat: 39,
+        lng: -98,
+        countryCode: "US",
+      }));
+
+      const spots = computeLandFitSpots(pins, {
+        cx,
+        cy,
+        radius,
+        zoom: 1,
+        classifyLand: classify,
+        hasCountryPolygon: (code) => countryByAlpha2.has(code.toUpperCase()),
+      });
+
+      expect(spots).toHaveLength(1);
+      expect(spots[0].capacity).toBe(count);
+      expect(spots[0].overflowCount).toBe(0);
+      for (const slot of spots[0].slots) {
+        expect(classify(slot.x, slot.y, "US")).toBe("own-country");
+        expect(slot.offCountry).toBe(false);
+      }
+    }
+  });
+
+  it("folds nearby colliding UK pins (centroid + London at 1x phone) into one overflow pool with zero offshore drift", () => {
+    const cx = 187.5;
+    const cy = 200;
+    const radius = 154;
+    const projection = geoOrthographic()
+      .scale(radius)
+      .translate([cx, cy])
+      .rotate([2, -54, 0])
+      .clipAngle(90);
+
+    const ukAnchor = projection([-2, 54])!;
+    const londonAnchor = projection([-0.12, 51.5])!;
+
+    const spots = computeLandFitSpots(
+      [
+        {
+          id: "uk-country",
+          publicGroupId: "person-a",
+          ax: ukAnchor[0],
+          ay: ukAnchor[1],
+          lat: 54,
+          lng: -2,
+          countryCode: "GB",
+        },
+        {
+          id: "uk-london",
+          publicGroupId: "person-b",
+          ax: londonAnchor[0],
+          ay: londonAnchor[1],
+          lat: 51.5,
+          lng: -0.12,
+          countryCode: "GB",
+        },
+      ],
+      {
+        cx,
+        cy,
+        radius,
+        zoom: 1,
+        classifyLand: makeWorldClassifier(projection),
+        hasCountryPolygon: (code) => countryByAlpha2.has(code.toUpperCase()),
+      },
+    );
+
+    expect(spots).toHaveLength(1);
+    expect(spots[0].capacity).toBe(1);
+    expect(spots[0].overflowCount).toBe(1);
+    expect(spots[0].pool.map((p) => p.id)).toEqual(["uk-country", "uk-london"]);
+  });
+
+  it("enforces strict land check for territories without a country polygon", () => {
+    expect(isStrictLandFit("own-country", "GB", () => true)).toBe(true);
+    expect(isStrictLandFit("land", "GB", () => true)).toBe(false);
+    expect(isStrictLandFit("ocean", "GB", () => true)).toBe(false);
+    expect(isStrictLandFit("land", "SG", () => false)).toBe(true);
+    expect(isStrictLandFit("ocean", "SG", () => false)).toBe(false);
+
+    const cx = 200;
+    const cy = 200;
+    const pins: LandFitPinInput[] = [
+      { id: "sg-1", publicGroupId: "a", ax: cx, ay: cy, lat: 1.35, lng: 103.8, countryCode: "SG" },
+      { id: "sg-2", publicGroupId: "b", ax: cx, ay: cy, lat: 1.35, lng: 103.8, countryCode: "SG" },
+    ];
+
+    const oceanSpots = computeLandFitSpots(pins, {
+      cx,
+      cy,
+      radius: 154,
+      zoom: 1,
+      classifyLand: () => "ocean",
+      hasCountryPolygon: () => false,
+    });
+    expect(oceanSpots[0].capacity).toBe(1);
+    expect(oceanSpots[0].overflowCount).toBe(1);
+
+    const landSpots = computeLandFitSpots(pins, {
+      cx,
+      cy,
+      radius: 154,
+      zoom: 1,
+      classifyLand: () => "land",
+      hasCountryPolygon: () => false,
+    });
+    expect(landSpots[0].capacity).toBe(2);
+    expect(landSpots[0].overflowCount).toBe(0);
+  });
+});
+
+describe("spot rotation helpers: fair person-first, no-immediate-repeat sampling", () => {
+  it("alternates cleanly on a 2-pin UK pool with capacity 1 regardless of RNG values", () => {
+    const spot = {
+      key: "spot:chessboard|turkey",
+      capacity: 1,
+      pool: [
+        { id: "chessboard", publicGroupId: "qing" },
+        { id: "turkey", publicGroupId: "qing" },
+      ],
+    };
+
+    for (const fixedRng of [0, 0.25, 0.5, 0.99]) {
+      const tick1 = selectSpotVisibleIds(spot, ["chessboard"], null, () => fixedRng);
+      expect(tick1).toEqual(["turkey"]);
+
+      const tick2 = selectSpotVisibleIds(spot, tick1, null, () => fixedRng);
+      expect(tick2).toEqual(["chessboard"]);
+    }
+  });
+
+  it("samples randomly without immediate repeat across a 5-pin pool at capacity 1 and capacity 2", () => {
+    const pool = Array.from({ length: 5 }, (_, i) => ({
+      id: `p-${i}`,
+      publicGroupId: `person-${i}`,
+    }));
+
+    // Deterministic LCG RNG
+    let seed = 1337;
+    const rng = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    for (const capacity of [1, 2]) {
+      const spot = { key: `spot:cap-${capacity}`, capacity, pool };
+      let current = selectSpotVisibleIds(spot, undefined, null, rng);
+      const seen = new Set<string>(current);
+
+      for (let t = 0; t < 20; t++) {
+        const next = selectSpotVisibleIds(spot, current, null, rng);
+        expect(next).toHaveLength(capacity);
+        expect(new Set(next).size).toBe(capacity);
+        // Never repeats any pin from the previous tick when enough unseen pins exist (5 - 2 >= 2)
+        for (const id of next) {
+          expect(current).not.toContain(id);
+          seen.add(id);
+        }
+        current = next;
+      }
+
+      // All 5 pins get turns over time
+      expect(seen.size).toBe(5);
+    }
+  });
+
+  it("prioritizes distinct contributors first while avoiding exact repeats", () => {
+    const spot = {
+      key: "spot:mixed",
+      capacity: 2,
+      pool: [
+        { id: "a1", publicGroupId: "alice" },
+        { id: "a2", publicGroupId: "alice" },
+        { id: "a3", publicGroupId: "alice" },
+        { id: "b1", publicGroupId: "bob" },
+      ],
+    };
+
+    const next = selectSpotVisibleIds(spot, ["a1", "b1"], null, () => 0.4);
+    expect(next).toHaveLength(2);
+    // Must include bob (distinct contributor) AND rotate alice away from a1
+    expect(next).toContain("b1");
+    expect(next).not.toContain("a1");
+    expect(["a2", "a3"]).toContain(next.find((id) => id !== "b1"));
+  });
+
+  it("always keeps activePinId visible and gives distinct contributors remaining slots", () => {
+    const spot = {
+      key: "spot:active",
+      capacity: 2,
+      pool: [
+        { id: "a1", publicGroupId: "alice" },
+        { id: "a2", publicGroupId: "alice" },
+        { id: "b1", publicGroupId: "bob" },
+        { id: "c1", publicGroupId: "carol" },
+      ],
+    };
+
+    const next = selectSpotVisibleIds(spot, ["a1", "b1"], "a1", () => 0.5);
+    expect(next).toHaveLength(2);
+    expect(next).toContain("a1");
+    // Carol was unseen last tick and is a distinct contributor from Alice
+    expect(next).toContain("c1");
+  });
+
+  it("keeps non-overflowing spots stable while rotating overflowing spots on advanceSpotSelections", () => {
+    const spots = [
+      {
+        key: "spot:solo",
+        capacity: 1,
+        pool: [{ id: "solo-1", publicGroupId: "p1" }],
+      },
+      {
+        key: "spot:pair-fits",
+        capacity: 2,
+        pool: [
+          { id: "us-1", publicGroupId: "p2" },
+          { id: "us-2", publicGroupId: "p3" },
+        ],
+      },
+      {
+        key: "spot:uk-overflow",
+        capacity: 1,
+        pool: [
+          { id: "chessboard", publicGroupId: "qing" },
+          { id: "turkey", publicGroupId: "qing" },
+        ],
+      },
+    ];
+
+    const initial = new Map<string, string[]>([
+      ["spot:solo", ["solo-1"]],
+      ["spot:pair-fits", ["us-1", "us-2"]],
+      ["spot:uk-overflow", ["chessboard"]],
+    ]);
+
+    const afterTick = advanceSpotSelections(spots, initial, null, () => 0.5);
+    expect(afterTick.get("spot:solo")).toEqual(["solo-1"]);
+    expect(afterTick.get("spot:pair-fits")).toEqual(["us-1", "us-2"]);
+    expect(afterTick.get("spot:uk-overflow")).toEqual(["turkey"]);
+  });
+
+  it("preserves staying charm slot indices on rotation and preserves existing charms when capacity grows", () => {
+    const spot = {
+      key: "spot:gb-3",
+      ax: 187.5,
+      ay: 200,
+      lat: 54,
+      lng: -2,
+      countryCode: "GB",
+      pool: [
+        { id: "a", publicGroupId: "g1", ax: 187.5, ay: 200, lat: 54, lng: -2, countryCode: "GB" },
+        { id: "b", publicGroupId: "g2", ax: 187.5, ay: 200, lat: 54, lng: -2, countryCode: "GB" },
+        { id: "c", publicGroupId: "g3", ax: 187.5, ay: 200, lat: 54, lng: -2, countryCode: "GB" },
+      ],
+      capacity: 2,
+      slots: [
+        { x: 187.5, y: 180, offCountry: false, needsTether: false },
+        { x: 187.5, y: 220, offCountry: false, needsTether: false },
+      ],
+      overflowCount: 1,
+    };
+
+    const tick1 = materializeSpotPlacements([spot], new Map([["spot:gb-3", ["a", "b"]]]));
+    expect(tick1.slotAssignments.get("spot:gb-3")!.get("a")).toBe(0);
+    expect(tick1.slotAssignments.get("spot:gb-3")!.get("b")).toBe(1);
+
+    // Rotate from [a, b] to [b, c]: b stays in slot 1 (y=220), c takes vacated slot 0 (y=180)
+    const tick2 = materializeSpotPlacements(
+      [spot],
+      new Map([["spot:gb-3", ["b", "c"]]]),
+      tick1.slotAssignments,
+    );
+    expect(tick2.slotAssignments.get("spot:gb-3")!.get("b")).toBe(1);
+    expect(tick2.slotAssignments.get("spot:gb-3")!.get("c")).toBe(0);
+    expect(tick2.offsets.get("b")!.dy).toBe(20);
+    expect(tick2.offsets.get("c")!.dy).toBe(-20);
+
+    // Zoom-in reconciliation from capacity 1 ([a]) to capacity 2 keeps a and picks a distinct contributor
+    const reconciled = reconcileSpotSelections(
+      [
+        {
+          key: "spot:gb-3",
+          capacity: 2,
+          pool: [
+            { id: "a1", publicGroupId: "g1" },
+            { id: "a2", publicGroupId: "g1" },
+            { id: "b1", publicGroupId: "g2" },
+          ],
+        },
+      ],
+      new Map([["spot:gb-3", ["a1"]]]),
+      null,
+      () => 0,
+    );
+    expect(reconciled.get("spot:gb-3")).toEqual(["a1", "b1"]);
   });
 });

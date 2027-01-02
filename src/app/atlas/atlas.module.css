@@ -272,6 +272,28 @@
   }
 }
 
+@keyframes spriteRotateIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes spriteRotateOut {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
 .spriteImg {
   display: block;
   width: 46px;
@@ -280,6 +302,32 @@
   pointer-events: none;
   filter: drop-shadow(0 2px 4px rgba(20, 37, 46, 0.16));
   animation: spriteEnter 300ms cubic-bezier(0.22, 1.25, 0.36, 1) backwards;
+}
+
+.spriteImgRotateIn {
+  animation: spriteRotateIn 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.spritePinLeaving {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 52px;
+  height: 52px;
+  margin-left: -26px;
+  margin-top: -26px;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.spriteImgRotateOut {
+  display: block;
+  width: 46px;
+  height: 46px;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(20, 37, 46, 0.16));
+  animation: spriteRotateOut 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .spriteLabel {
@@ -1544,6 +1592,8 @@ input[type="range"].ribbonInput {
   }
 
   .spriteImg,
+  .spriteImgRotateIn,
+  .spriteImgRotateOut,
   .clusterPill,
   .planeSubtitle {
     animation: none;
