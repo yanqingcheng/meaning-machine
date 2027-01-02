@@ -94,14 +94,16 @@ export type GouacheWashWallProps = {
 
 // Painted in order: a thin wash (`under` keeps bare paper out of the middle),
 // upright strokes, then level strokes closing the foot.
+// At the open corner the level strokes end inside the upright ones, so the two
+// bristle directions never cross into a comb.
 const WALL = {
   wall: {
     viewBox: "0 0 600 720",
     under: "M-60 -60H524V634H-60Z",
-    wash: "M-60 -60H530C568 0 578 90 574 190C570 300 588 400 580 500C578 560 566 596 548 612L-60 610Z",
-    foot: "M-60 560C140 548 380 566 590 552L570 654C400 668 170 650 -60 664Z",
-    down: "M-60 -60H170V600H-60ZM130 -60H330L322 610L120 596ZM290 -60H452L458 594L286 606ZM410 -60H506C540 -10 552 50 546 120C540 190 560 250 552 330C546 410 562 480 548 560C540 590 500 598 412 592Z",
-    across: "M-60 500C120 488 360 502 566 490L584 560C400 574 160 556 -60 572ZM-60 556C140 546 380 560 560 546L548 624C400 640 170 624 -60 638Z",
+    wash: "M-60 -60H530C568 0 578 90 574 190C570 300 588 400 582 500C580 560 572 590 552 606L-60 610Z",
+    foot: "M-60 560C140 548 380 566 562 530C590 552 590 622 556 648C400 668 170 650 -60 664Z",
+    down: "M-60 -60H170V600H-60ZM130 -60H330L322 610L120 596ZM290 -60H452L458 594L286 606ZM410 -60H506C540 -10 552 50 546 120C540 190 560 250 552 330C546 410 562 480 554 544C548 584 506 600 412 592Z",
+    across: "M-60 500C120 488 330 502 500 486C520 510 514 544 490 562C340 572 160 556 -60 572ZM-60 556C140 546 380 560 544 524C562 552 556 600 524 620C400 640 170 624 -60 638Z",
   },
   banner: {
     viewBox: "0 0 400 480",
@@ -158,7 +160,7 @@ export function GouacheWashWall({
       >
         <defs>
           <DryBrush id={`${id}down`} bristle="0.13 0.005" reach="13 16" dryness={0.69} seed={7} />
-          <DryBrush id={`${id}across`} bristle="0.005 0.15" reach="36 5" dryness={0.68} seed={4} />
+          <DryBrush id={`${id}across`} bristle="0.012 0.13" reach="16 5" dryness={0.68} seed={4} />
           {TONES.map((tone) => (
             <linearGradient key={tone} id={id + tone} x1="0" y1="0" x2="0" y2="1">
               <stop stopColor={COAT_INK[tone]} stopOpacity="0" />
