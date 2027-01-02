@@ -50,7 +50,10 @@ describe("global coarse places gazetteer", () => {
     expect(searchPlaces("Japan", 20).map((p) => p.label)).toContain("Tokyo, Japan");
     expect(searchPlaces("United Kingdom", 20).map((p) => p.label)).toContain("London, UK");
     expect(searchPlaces("", 5)).toHaveLength(5);
+    expect(searchPlaces("   ", 5)).toHaveLength(5);
     expect(searchPlaces("kyoto", 0)).toEqual([]);
+    expect(searchPlaces("日本")).toEqual([]);
+    expect(searchPlaces("中国")).toEqual([]);
   });
 
   it("keeps place() exact and strict for relations and rejects arbitrary strings", () => {

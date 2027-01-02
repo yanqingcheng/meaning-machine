@@ -359,8 +359,9 @@ const searchIndex = places.map((option) => {
 
 export function searchPlaces(query: string, limit = 12): PlaceOption[] {
   if (limit <= 0) return [];
+  if (!query.trim()) return places.slice(0, limit);
   const q = fold(query);
-  if (!q) return places.slice(0, limit);
+  if (!q) return [];
   const tokens = q.split(" ");
   const ranked: Array<{ score: number; option: PlaceOption }> = [];
   for (const item of searchIndex) {

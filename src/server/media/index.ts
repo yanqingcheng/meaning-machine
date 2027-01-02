@@ -65,7 +65,13 @@ export async function remove(key: string) {
     media.delete(key);
     return;
   }
-  await r2().send(new DeleteObjectCommand({ Key: key, Bucket: bucket(key) }));
+  try {
+    await r2().send(new DeleteObjectCommand({ Key: key, Bucket: bucket(key) }));
+  } catch (err) {
+    const e = err as { name?: string; Code?: string; $metadata?: { httpStatusCode?: number } };
+    if (e?.name === "NoSuchKey" || e?.Code === "NoSuchKey" || e?.$metadata?.httpStatusCode === 404) return;
+    throw err;
+  }
 }
 export async function purge(uid: string) {
   const Prefix = "private/" + uid + "/";
@@ -87,7 +93,9 @@ export function privateUrl(key: string) {
   const expires = Date.now() + 3600000;
   return "/api/assets/" + key + "?expires=" + expires + "&mac=" + sign(key + ":" + expires);
 }
-export const publish = (pins: PublicAtlasPin[]) => put(snapshotKey, Buffer.from(JSON.stringify(pins)));
+export function publish(pins: PublicAtlasPin[]) {
+  return put(snapshotKey, Buffer.from(JSON.stringify(pins)));
+}
 export const maxBytes = 8 * 1024 * 1024;
 export async function sanitize(input: Buffer) {
   ensure(input.length <= maxBytes, "Photo exceeds 8 MB", 413);
@@ -520,6 +528,23 @@ export async function split(input: Buffer, count: number) {
       return image.webp({ quality: 92, alphaQuality: 100 }).toBuffer();
     }),
   );
+}
+const MIN_VISIBLE_ALPHA = 32;
+const MIN_VISIBLE_PIXELS = 16;
+
+export async function hasVisiblePixels(spriteWebp: Buffer): Promise<boolean> {
+  const { data } = await sharp(spriteWebp)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  let visible = 0;
+  for (let i = 3; i < data.length; i += 4) {
+    if (data[i] >= MIN_VISIBLE_ALPHA) {
+      visible++;
+      if (visible >= MIN_VISIBLE_PIXELS) return true;
+    }
+  }
+  return false;
 }
 export async function spriteColors(spriteWebp: Buffer): Promise<CardPalette> {
   const data = await sharp(spriteWebp)

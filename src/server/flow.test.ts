@@ -722,3 +722,215 @@ it("manages personal threads, handleWithCare, private edits, and additive embedd
   await api("me/account", undefined, token, "DELETE");
   expect(await store.list("interpretations", "ownerUid", uid)).toEqual([]);
 });
+
+it("advances contribution revision on private entry content edits so stale submit is rejected", async () => {
+  const token = demoToken();
+  await api("session", { age: true, lang: "en", code: "", source: "direct" }, token);
+  let b: Bundle = await api(
+    "draft",
+    {
+      lang: "en",
+      items: [
+        { slot: "ideal", text: "Tea in a quiet courtyard.", where: "Kyoto, Japan", when: "" },
+        { slot: "memory0", text: "Lantern light after rain.", where: "Osaka, Japan", when: "2019" },
+      ],
+    },
+    token,
+  );
+  const id = b.contribution.id;
+  for (const kind of ["card", "sheet"])
+    b = await api("paint", { id, revision: b.contribution.revision, kind, idempotencyKey: kind }, token);
+
+  const staleRevision = b.contribution.revision;
+  await api(
+    "me/entry",
+    { entryId: b.entries[0].id, rawText: "Tea in a quiet cedar courtyard." },
+    token,
+    "PATCH",
+  );
+
+  const submitPayload = {
+    id,
+    revision: staleRevision,
+    public: true,
+    rights: true,
+    name: "",
+    sprites: [b.entries[0].id],
+    photos: [],
+    cardOK: false,
+    includeCard: false,
+  };
+  await expect(api("submit", submitPayload, token)).rejects.toThrow("409");
+
+  const fresh = await store.atomic((tx) => load(tx, id));
+  expect(fresh.contribution.revision).not.toBe(staleRevision);
+  const submitted = await api("submit", { ...submitPayload, revision: fresh.contribution.revision }, token);
+  expect(submitted.contribution.phase).toBe("pending_screening");
+  expect(submitted.entries[0].rawText).toBe("Tea in a quiet cedar courtyard.");
+});
+
+it("reconciles stale public R2 photo objects when retrying approval with holdPhoto after a publish failure", async () => {
+  await api("atlas/snapshot");
+  const token = demoToken();
+  await api("session", { age: true, lang: "en", code: "", source: "direct" }, token);
+  const photo = await sharp({ create: { width: 48, height: 32, channels: 3, background: "teal" } })
+    .jpeg()
+    .toBuffer();
+  const upload = await GET(
+    new Request("http://" + "localhost/api/media/upload", {
+      method: "POST",
+      headers: { authorization: "Bearer " + token },
+      body: new Uint8Array(photo),
+    }),
+  );
+  expect(upload.status).toBe(200);
+  const { id: photoId } = await upload.json();
+
+  let b: Bundle = await api(
+    "draft",
+    {
+      lang: "en",
+      items: [
+        { slot: "ideal", text: "Sunlight on bookshelves.", where: "", when: "" },
+        { slot: "memory0", text: "Harbour ferry at dusk.", photo: photoId, where: "Vancouver, Canada", when: "2020" },
+      ],
+    },
+    token,
+  );
+  const id = b.contribution.id;
+  for (const kind of ["card", "sheet"])
+    b = await api("paint", { id, revision: b.contribution.revision, kind, idempotencyKey: kind }, token);
+
+  b = await api(
+    "submit",
+    {
+      id,
+      revision: b.contribution.revision,
+      public: true,
+      rights: true,
+      name: "",
+      sprites: [b.entries[1].id],
+      photos: [b.entries[1].id],
+      cardOK: false,
+      includeCard: false,
+    },
+    token,
+  );
+
+  const review = "admin/review/" + id;
+  await api(review, { action: "screen", revision: b.contribution.revision, holdPhoto: false });
+  const fresh = await store.atomic((tx) => load(tx, id));
+  const publicId = b.entries[1].publicId;
+
+  const media = await import("./media");
+  const publishSpy = vi.spyOn(media, "publish").mockRejectedValueOnce(new Error("Snapshot write failed"));
+  try {
+    await expect(
+      api(review, { action: "approved", revision: fresh.contribution.revision, holdPhoto: false }),
+    ).rejects.toThrow("500");
+  } finally {
+    publishSpy.mockRestore();
+  }
+
+  // First attempt wrote the public photo before rebuild failed.
+  expect(await read("public/" + publicId + "/photo.webp")).toBeInstanceOf(Buffer);
+
+  // Retry approval with holdPhoto: true and verify stale public photo object is removed.
+  await api(review, { action: "approved", revision: fresh.contribution.revision, holdPhoto: true });
+  await expect(read("public/" + publicId + "/photo.webp")).rejects.toThrow();
+  expect(await read("public/" + publicId + "/sprite.webp")).toBeInstanceOf(Buffer);
+
+  const pins: PublicAtlasPin[] = await api("atlas/snapshot");
+  const pin = pins.find((p) => p.id === publicId)!;
+  expect(pin).toBeTruthy();
+  expect(pin.photoUrl).toBeNull();
+});
+
+it("keeps blank sprite cells out of public eligibility while preserving valid sibling sprites", async () => {
+  const token = demoToken();
+  await api("session", { age: true, lang: "en", code: "", source: "direct" }, token);
+  let b: Bundle = await api(
+    "draft",
+    {
+      lang: "en",
+      items: [
+        { slot: "ideal", text: "Warm bread on a wooden table.", where: "", when: "" },
+        { slot: "memory0", text: "Blank snowfield.", where: "", when: "" },
+      ],
+    },
+    token,
+  );
+  const id = b.contribution.id;
+  b = await api("paint", { id, revision: b.contribution.revision, kind: "card", idempotencyKey: "card" }, token);
+
+  // 2x1 sprite sheet: left cell painted, right cell completely blank white.
+  const partialSheet = await sharp(
+    Buffer.from(`
+      <svg xmlns="http://www.w3.org/2000/svg" width="320" height="160" viewBox="0 0 320 160">
+        <rect width="320" height="160" fill="#ffffff"/>
+        <circle cx="80" cy="80" r="38" fill="#1d6f6e"/>
+      </svg>
+    `),
+  )
+    .png()
+    .toBuffer();
+
+  const gemini = await import("./gemini");
+  const paintSpy = vi.spyOn(gemini, "paint").mockResolvedValueOnce(partialSheet);
+  try {
+    b = await api(
+      "paint",
+      { id, revision: b.contribution.revision, kind: "sheet", idempotencyKey: "sheet" },
+      token,
+    );
+  } finally {
+    paintSpy.mockRestore();
+  }
+
+  expect(b.entries[0].sprite.r2Key).toBeTruthy();
+  expect(b.entries[0].sprite.palette?.primaryPigment).toMatch(/^#[0-9a-f]{6}$/);
+  expect(b.entries[1].sprite.r2Key).toBeNull();
+  expect(b.sheet?.cells[1].slicedR2Key).toBeNull();
+  expect(b.entries[1].sprite.palette).toBeNull();
+  expect(b.entries[1].sprite.endorsedForPublic).toBe(false);
+
+  // Cannot submit publicly endorsing only the blank cell.
+  await expect(
+    api(
+      "submit",
+      {
+        id,
+        revision: b.contribution.revision,
+        public: true,
+        rights: true,
+        name: "",
+        sprites: [b.entries[1].id],
+        photos: [],
+        cardOK: false,
+        includeCard: false,
+      },
+      token,
+    ),
+  ).rejects.toThrow("400");
+
+  // Submitting both endorses only the valid sibling sprite; the blank cell stays private.
+  const submitted = await api(
+    "submit",
+    {
+      id,
+      revision: b.contribution.revision,
+      public: true,
+      rights: true,
+      name: "",
+      sprites: [b.entries[0].id, b.entries[1].id],
+      photos: [],
+      cardOK: false,
+      includeCard: false,
+    },
+    token,
+  );
+  expect(submitted.entries[0].sprite.endorsedForPublic).toBe(true);
+  expect(submitted.entries[0].visibility).toBe("public");
+  expect(submitted.entries[1].sprite.endorsedForPublic).toBe(false);
+  expect(submitted.entries[1].visibility).toBe("private");
+});

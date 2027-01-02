@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { grid } from "../../domain/policy";
 import { contrast, hexToOklch } from "../../domain/palette";
-import { split, spriteColors } from "./index";
+import { hasVisiblePixels, split, spriteColors } from "./index";
 
 async function decodeRaw(buffer: Buffer) {
   return sharp(buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -143,10 +143,30 @@ describe("gouache sprite slicing and alpha matting", () => {
     expect(info.width).toBeGreaterThan(0);
     expect(alphaAt(data, info.width, 0, 0)).toBe(0);
     expect(alphaAt(data, info.width, Math.floor(info.width / 2), Math.floor(info.height / 2))).toBe(0);
+    expect(await hasVisiblePixels(sprite)).toBe(false);
 
     const blankPalette = await spriteColors(sprite);
     expect(contrast(blankPalette.deepInk, blankPalette.paperTint)).toBeGreaterThanOrEqual(7);
     expect(contrast(blankPalette.mutedTone, blankPalette.paperTint)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("distinguishes painted charms from blank or transparent sprite cells via hasVisiblePixels", async () => {
+    const transparent = await sharp({
+      create: { width: 64, height: 64, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+    })
+      .webp()
+      .toBuffer();
+    expect(await hasVisiblePixels(transparent)).toBe(false);
+
+    const svg = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+        <rect width="160" height="160" fill="#ffffff"/>
+        <circle cx="80" cy="80" r="34" fill="#d95b38"/>
+      </svg>
+    `;
+    const sheet = await sharp(Buffer.from(svg)).png().toBuffer();
+    const [painted] = await split(sheet, 1);
+    expect(await hasVisiblePixels(painted)).toBe(true);
   });
 
   it("extracts the painted gouache pigments from a sliced transparent sprite via spriteColors", async () => {

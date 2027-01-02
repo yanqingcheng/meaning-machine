@@ -92,7 +92,15 @@
   --lamp: #BEDDC4;
 }
 
-/* CJK typography rules (custom properties resolve on the element carrying lang) */
+/* Latin and CJK typography rules (custom properties resolve on the element carrying lang) */
+:lang(en),
+:lang(es),
+:lang(fr) {
+  --serif: var(--font-source-serif), Georgia, serif;
+  --lh-words: 1.62;
+  --lh-title: 1.08;
+}
+
 :lang(zh) {
   --serif: "Songti SC", "Noto Serif CJK SC", "STSong", "SimSun", var(--font-source-serif), serif;
   --lh-words: 1.85;
