@@ -898,6 +898,7 @@ export default function Contribute() {
                                   onChange={(text) => update(item, { text })}
                                   siteLocale={lang}
                                   ariaLabel={`${w.edit} · ${label}`}
+                                  placeholder={u.contribute.writingPlaceholder}
                                   autoFocusDesktop
                                   className={s.writingField}
                                 />
@@ -977,6 +978,7 @@ export default function Contribute() {
                           onChange={(text) => update(activeItem, { text })}
                           siteLocale={lang}
                           ariaLabel={w[currentKind]}
+                          placeholder={u.contribute.writingPlaceholder}
                           autoFocusDesktop
                           className={s.writingField}
                         />

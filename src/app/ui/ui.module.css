@@ -69,7 +69,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0 var(--s2);
+  column-gap: 0.45em;
+  row-gap: 2px;
   font-family: var(--sans);
   font-size: var(--t-caption);
   line-height: var(--lh-caption);
@@ -77,8 +78,14 @@
   margin: 0;
 }
 
+.honestPart {
+  max-width: 100%;
+}
+
 .honestSep {
+  padding-inline-start: 0.45em;
   color: var(--field);
+  white-space: nowrap;
   user-select: none;
 }
 
@@ -356,6 +363,12 @@
   resize: none;
   overflow: hidden;
   transition: border-color var(--fast) var(--ease);
+}
+
+.writingArea::placeholder {
+  font-family: var(--serif);
+  color: var(--muted);
+  opacity: 0.55;
 }
 
 .writingArea:hover:not(:disabled) {

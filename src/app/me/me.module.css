@@ -42,21 +42,23 @@
   min-height: 100svh;
 }
 
-/* Minimal top bar: full-width on phone, right 56% column on desktop */
+/* Minimal top bar: slim single-row on phone, right 56% column on desktop */
 .topBar {
   grid-area: header;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--s3) var(--s4);
-  padding: var(--s4) clamp(1.25rem, 4vw, 3.5rem);
+  flex-wrap: nowrap;
+  min-height: 56px;
+  gap: 0.5rem;
+  padding: 0.45rem 0.9rem;
   border-bottom: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
 }
 
 .brandLink {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   gap: var(--s2);
   font-family: var(--serif);
   font-size: 1.125rem;
@@ -67,17 +69,36 @@
   color: var(--ink);
 }
 
+.brandText {
+  display: none;
+}
+
 .topNav {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: var(--s2) var(--s4);
+  flex-wrap: nowrap;
+  gap: 0.35rem;
   margin: 0;
+  min-width: 0;
+}
+
+.topNav :global(select.language) {
+  padding-inline: var(--s1);
+}
+
+.navFull {
+  display: none;
+}
+
+.navShort {
+  display: inline;
 }
 
 .navLink {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
+  white-space: nowrap;
   min-height: 44px;
   font-family: var(--sans);
   font-size: var(--t-caption);
@@ -94,8 +115,10 @@
 }
 
 .navAction {
+  flex-shrink: 0;
+  white-space: nowrap;
   min-height: 44px;
-  padding: 0 var(--s2);
+  padding: 0 var(--s1);
   background: transparent;
   border: 0;
   color: var(--ink);
@@ -845,6 +868,35 @@
   background: var(--paper-sunk);
 }
 
+/* Tablet and wider (>= 640px / 40rem): expand full header labels */
+@media (min-width: 40rem) {
+  .brandText,
+  .navFull {
+    display: inline;
+  }
+
+  .navShort {
+    display: none;
+  }
+
+  .topBar {
+    gap: var(--s3) var(--s4);
+    padding: var(--s4) clamp(1.25rem, 4vw, 3.5rem);
+  }
+
+  .topNav {
+    gap: var(--s2) var(--s4);
+  }
+
+  .topNav :global(select.language) {
+    padding-inline: var(--s2);
+  }
+
+  .navAction {
+    padding: 0 var(--s2);
+  }
+}
+
 /* Desktop asymmetric P3 split (>= 960px / 60rem) */
 @media (min-width: 60rem) {
   .split {
@@ -866,7 +918,12 @@
   }
 
   .topBar {
+    flex-wrap: wrap;
     padding: var(--s5) clamp(2rem, 4.5vw, 4rem) var(--s4);
+  }
+
+  .topNav {
+    flex-wrap: wrap;
   }
 
   .main {
@@ -906,11 +963,5 @@
 
   .folioFooter {
     padding: var(--s4) clamp(2rem, 4.5vw, 4rem) var(--s6);
-  }
-}
-
-@media (max-width: 630px) {
-  .brandText {
-    display: none;
   }
 }

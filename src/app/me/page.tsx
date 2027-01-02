@@ -31,6 +31,8 @@ import { WritingPage } from "../ui/WritingPage";
 import styles from "./me.module.css";
 
 type MeMicroCopy = {
+  atlasShort: string;
+  addShort: string;
   keepThisPage: string;
   addMemoryNote: string;
   contributionsHeading: string;
@@ -42,6 +44,8 @@ type MeMicroCopy = {
 
 const ME_COPY: Record<SiteLocale, MeMicroCopy> = {
   en: {
+    atlasShort: "Atlas",
+    addShort: "+ Add",
     keepThisPage: "Keep this page",
     addMemoryNote:
       "Your words and photo save privately right away. Painting a sprite for a later memory uses your own Gemini API key.",
@@ -65,6 +69,8 @@ const ME_COPY: Record<SiteLocale, MeMicroCopy> = {
     ],
   },
   "zh-Hans": {
+    atlasShort: "地图",
+    addShort: "+ 添加",
     keepThisPage: "保留此页",
     addMemoryNote:
       "你的文字和照片会立刻私密保存。为后续回忆绘制图标需要使用你自己的 Gemini API 密钥。",
@@ -85,6 +91,8 @@ const ME_COPY: Record<SiteLocale, MeMicroCopy> = {
     ],
   },
   es: {
+    atlasShort: "Atlas",
+    addShort: "+ Añadir",
     keepThisPage: "Conserva esta página",
     addMemoryNote:
       "Tus palabras y tu foto se guardan en privado al instante. Pintar un icono para un recuerdo posterior usa tu propia clave de Gemini API.",
@@ -108,6 +116,8 @@ const ME_COPY: Record<SiteLocale, MeMicroCopy> = {
     ],
   },
   ja: {
+    atlasShort: "地図",
+    addShort: "+ 追加",
     keepThisPage: "このページを残す",
     addMemoryNote:
       "言葉と写真はすぐに非公開で保存されます。後から追加した思い出の絵を描くには、ご自身の Gemini API キーが必要です。",
@@ -128,6 +138,8 @@ const ME_COPY: Record<SiteLocale, MeMicroCopy> = {
     ],
   },
   fr: {
+    atlasShort: "Atlas",
+    addShort: "+ Ajouter",
     keepThisPage: "Conserver cette page",
     addMemoryNote:
       "Vos mots et votre photo sont enregistrés en privé tout de suite. Peindre une icône pour un souvenir ultérieur utilise votre propre clé API Gemini.",
@@ -600,7 +612,8 @@ export default function Me() {
           </a>
           <nav className={styles.topNav}>
             <a href="/" className={styles.navLink}>
-              {u.atlas.title}
+              <span className={styles.navFull}>{u.atlas.title}</span>
+              <span className={styles.navShort}>{copy.atlasShort}</span>
             </a>
             {picker}
             {canAddLaterMemory ? (
@@ -610,11 +623,13 @@ export default function Me() {
                 disabled={busy || artworkBusy}
                 onClick={openComposerAndScroll}
               >
-                {w.more}
+                <span className={styles.navFull}>{w.more}</span>
+                <span className={styles.navShort}>{copy.addShort}</span>
               </button>
             ) : (
               <a href="/contribute" className={styles.navLink}>
-                {w.add}
+                <span className={styles.navFull}>{w.add}</span>
+                <span className={styles.navShort}>{copy.addShort}</span>
               </a>
             )}
           </nav>
@@ -802,6 +817,7 @@ export default function Me() {
                           onChange={setMemoryText}
                           siteLocale={lang}
                           ariaLabel={w.edit}
+                          placeholder={u.contribute.writingPlaceholder}
                           minRows={4}
                           autoFocusDesktop
                           disabled={busy}

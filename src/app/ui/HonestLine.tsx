@@ -81,13 +81,16 @@ export function HonestLine({
   return (
     <p className={className ? `${styles.honestLine} ${className}` : styles.honestLine}>
       {items.map((item, idx) => (
-        <span key={item.key}>
-          {idx > 0 && (
-            <span className={styles.honestSep} aria-hidden="true">
-              {" · "}
-            </span>
-          )}
+        <span key={item.key} className={styles.honestPart}>
           {item.node}
+          {idx < items.length - 1 && (
+            <>
+              {"\u2060"}
+              <span className={styles.honestSep} aria-hidden="true">
+                ·
+              </span>
+            </>
+          )}
         </span>
       ))}
     </p>
