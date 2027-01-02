@@ -9,7 +9,7 @@ import type {
   RuntimeConfig,
   AdminTelemetry as Stats,
 } from "../../domain/model";
-import { api, google, Header, session, useTask } from "../client";
+import { api, google, hasSession, Header, RequestError, reset, session, useTask } from "../client";
 import { Check } from "../artwork";
 type Item = {
   id: string;
@@ -579,6 +579,7 @@ function Settings({ stats, save }: { stats: Stats; save: (cfg: RuntimeConfig) =>
 }
 export default function Admin() {
   const path = usePathname();
+  const [checkingSession, setCheckingSession] = useState(true);
   const [health, tab] = useState(path !== "/admin/review"),
     [queue, set] = useState<Queue>(),
     [stats, update] = useState<Stats>(),
@@ -613,7 +614,14 @@ export default function Admin() {
   }, [saved]);
   useEffect(() => {
     void run(async () => {
-      if ((await session()).local) await refresh();
+      try {
+        // Firebase restores the browser session. Only the server can grant owner access.
+        if ((await session()).local || (await hasSession())) await refresh();
+      } catch (error) {
+        if (!(error instanceof RequestError && [401, 403].includes(error.status))) throw error;
+      } finally {
+        setCheckingSession(false);
+      }
     });
   }, []);
   return (
@@ -622,7 +630,7 @@ export default function Admin() {
       <main className={health ? "paper " + s.wide : "paper"}>
         <h1>Atlas desk</h1>
         {notice}
-        {!queue && !stats ? (
+        {checkingSession ? null : !queue && !stats ? (
           <button
             disabled={busy}
             onClick={() =>
@@ -642,6 +650,9 @@ export default function Admin() {
               </button>
               <button aria-pressed={health} onClick={() => run(() => refresh(true))}>
                 Health, spread & runway
+              </button>
+              <button className="quiet" onClick={() => run(reset)}>
+                Sign out
               </button>
             </div>
             {health && stats ? (
