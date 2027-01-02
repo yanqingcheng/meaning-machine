@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { SiteLocale } from "../../domain/model";
 import { ui } from "../../domain/words";
-import { HorizonArc } from "./Mark";
+import { HorizonSunSketch, InkRule } from "./HandDrawn";
 import styles from "./ui.module.css";
 
 export type WritingPageProps = {
@@ -41,6 +41,7 @@ export function WritingPage({
   const areaId = id ?? `writing-page-${autoId}`;
   const countId = `${areaId}-count`;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [focused, setFocused] = useState(false);
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -62,20 +63,29 @@ export function WritingPage({
 
   return (
     <div className={className ? `${styles.writingWrap} ${className}` : styles.writingWrap}>
-      <textarea
-        ref={textareaRef}
-        id={areaId}
-        lang={resolvedLang}
-        dir="auto"
-        aria-label={ariaLabel}
-        aria-describedby={showCount ? countId : undefined}
-        rows={minRows}
-        maxLength={maxLength}
-        disabled={disabled}
-        value={value}
-        className={styles.writingArea}
-        onChange={(e) => onChange(e.target.value)}
-      />
+      <div style={{ display: "flex", alignItems: "stretch", gap: "var(--s2)" }}>
+        <InkRule
+          orientation="vertical"
+          color={focused ? "var(--ink)" : "color-mix(in srgb, var(--ink) 50%, transparent)"}
+        />
+        <textarea
+          ref={textareaRef}
+          id={areaId}
+          lang={resolvedLang}
+          dir="auto"
+          aria-label={ariaLabel}
+          aria-describedby={showCount ? countId : undefined}
+          rows={minRows}
+          maxLength={maxLength}
+          disabled={disabled}
+          value={value}
+          className={styles.writingArea}
+          style={{ borderInlineStart: "none", paddingInlineStart: "var(--s2)" }}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </div>
       {showCount && (
         <p
           id={countId}
@@ -100,7 +110,7 @@ export type FollowUpNoteProps = {
 
 /**
  * Quiet margin note for an optional Gemini follow-up question in site sans
- * voice with the tiny horizon arc ornament beside it (never a chat bubble).
+ * voice with the inked sunrise sketch beside it (never a chat bubble).
  */
 export function FollowUpNote({
   text,
@@ -116,7 +126,7 @@ export function FollowUpNote({
       aria-label={ui[siteLocale].contribute.followUpLabel}
       className={className ? `${styles.followUp} ${className}` : styles.followUp}
     >
-      <HorizonArc size={16} className={styles.followUpIcon} />
+      <HorizonSunSketch size={20} className={styles.followUpIcon} />
       <p lang={resolvedLang} dir="auto" className={styles.followUpText}>
         {text}
       </p>
