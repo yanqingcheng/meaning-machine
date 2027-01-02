@@ -47,7 +47,7 @@ const MAX_PINS_PER_SPOT = 7;
 const FADE_START_RAD = (66 * Math.PI) / 180;
 const FADE_END_RAD = (84 * Math.PI) / 180;
 const MAX_VISIBLE_RAD = Math.PI * 0.47;
-const PLANE_VISIBLE_RAD = Math.PI * 0.45;
+const PLANE_VISIBLE_RAD = Math.PI * 0.46;
 const GOLDEN_ANGLE = 2.399963229728653;
 const SPRITE_DRAG_THRESHOLD_PX = 6;
 const OFFSET_SETTLE_TAU_MS = 60;
@@ -1242,18 +1242,43 @@ export function SpinningGlobe({
     prevPlaneRef.current = plane;
     if (placedPins.length === 0) return;
 
-    const [lambda, phi] = rotRef.current;
-    const centerLonLat: [number, number] = [wrapLon(-lambda), -phi];
-    const hasVisiblePin = placedPins.some((p) => {
-      const place = p.place;
-      if (!place) return false;
-      return geoDistance(centerLonLat, [place.lng, place.lat]) < PLANE_VISIBLE_RAD;
-    });
+    const { size: sz, sheetOpen: open } = dataRef.current;
+    const { width, height } = sz;
+    const { cx, cy, baseRadius } = getGlobeMetrics(width, height, open);
+    const edgeMargin = 18;
+    const hasVisiblePinAt = (rot: [number, number], zoom: number): boolean => {
+      const [lam, ph] = rot;
+      const centerLonLat: [number, number] = [wrapLon(-lam), -ph];
+      const radius = baseRadius * zoom;
+      const projection = geoOrthographic()
+        .scale(radius)
+        .translate([cx, cy])
+        .rotate([lam, ph, 0])
+        .clipAngle(90);
 
-    if (!hasVisiblePin) {
-      animateTo(defaultRotationForPins(placedPins), undefined, 620);
+      return placedPins.some((p) => {
+        const place = p.place;
+        if (!place) return false;
+        if (geoDistance(centerLonLat, [place.lng, place.lat]) >= PLANE_VISIBLE_RAD) return false;
+        const pt = projection([place.lng, place.lat]);
+        if (!pt) return false;
+        const [x, y] = pt;
+        return (
+          x >= edgeMargin &&
+          x <= width - edgeMargin &&
+          y >= edgeMargin &&
+          y <= height - edgeMargin &&
+          Math.hypot(x - cx, y - cy) <= radius - edgeMargin
+        );
+      });
+    };
+
+    if (!hasVisiblePinAt(rotRef.current, zoomRef.current)) {
+      const targetRot = defaultRotationForPins(placedPins);
+      const targetZoom = hasVisiblePinAt(targetRot, zoomRef.current) ? undefined : MIN_ZOOM;
+      animateTo(targetRot, targetZoom, 620);
     }
-  }, [plane, placedPins, animateTo]);
+  }, [plane, placedPins, animateTo, getGlobeMetrics]);
 
   // Respond to external focus requests (Wander, More from contributor, deep-link)
   useEffect(() => {
