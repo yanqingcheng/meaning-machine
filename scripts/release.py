@@ -73,7 +73,7 @@ def sync_jobs(revision):
         container = current["template"]["template"]["containers"][0]
         if container["image"] != image:
             container["image"] = image
-            wait(api(endpoint, "PATCH", params={"updateMask": "template"}, json={
+            wait(api(endpoint, "PATCH", json={
                 k: current[k] for k in ("name", "etag", "template")
             }))
         if api(endpoint)["template"]["template"]["containers"][0]["image"] != image:
