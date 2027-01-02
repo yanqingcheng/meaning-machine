@@ -256,14 +256,6 @@
   flex-shrink: 0;
 }
 
-.comboEmpty {
-  padding: var(--s3) var(--s4);
-  font-family: var(--sans);
-  font-size: var(--t-caption);
-  line-height: var(--lh-caption);
-  color: var(--muted);
-}
-
 /* TimeField */
 .timeInput {
   display: block;

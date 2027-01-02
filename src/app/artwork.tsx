@@ -298,6 +298,12 @@ export function Artwork({
       { id: c.id, revision: c.revision, scene: card ? scene : undefined, entries: items, version },
       "PATCH",
     );
+    setItems((prev) =>
+      prev.map((item, i) => ({
+        ...item,
+        where: v.entries[i]?.place?.publicLabel ?? "",
+      })),
+    );
     onChange(v);
     return v;
   };

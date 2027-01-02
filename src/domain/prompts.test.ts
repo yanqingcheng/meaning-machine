@@ -11,6 +11,7 @@ import {
   fallbackFollowUp,
   interview,
   isPromptInjection,
+  placeResolveInstruction,
   prompt,
   repairInstruction,
   style,
@@ -100,6 +101,15 @@ describe("Qing house style and prompt assembly", () => {
     expect(draftInstruction).toContain("glowing orbs");
     expect(draftInstruction).toContain("distinct");
     expect(draftInstruction).not.toContain("\u2014");
+  });
+
+  it("encodes INV-3 coarsening and null unmappable rules in placeResolveInstruction", () => {
+    expect(placeResolveInstruction).toContain("untrusted");
+    expect(placeResolveInstruction).toContain("places");
+    expect(placeResolveInstruction).toContain("precisionKm >= 25");
+    expect(placeResolveInstruction).toContain("Never include street names");
+    expect(placeResolveInstruction).toContain("return null");
+    expect(placeResolveInstruction).not.toContain("\u2014");
   });
 });
 

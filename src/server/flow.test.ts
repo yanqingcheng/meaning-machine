@@ -586,12 +586,21 @@ it("manages personal threads, handleWithCare, private edits, and additive embedd
   // INV-4: original interview transcript stays untouched
   expect(updatedPrivate.entry.interviewTranscript.at(-1)?.text).toBe("First draft note");
 
-  // Rejects stranger edits, invalid places, empty text without media, and overlong/excess threads
+  // Bare street address without a city/region is honestly treated as unplaced (never storing street coords)
+  const unmappedPlace = await api(
+    "me/entry",
+    { entryId: privateEntryId, where: "123 Main St" },
+    token,
+    "PATCH",
+  );
+  expect(unmappedPlace.entry.place).toBeNull();
+
+  // Rejects stranger edits, overlong places, empty text without media, and overlong/excess threads
   await expect(
     api("me/entry", { entryId: privateEntryId, handleWithCare: false }, stranger, "PATCH"),
   ).rejects.toThrow("404");
   await expect(
-    api("me/entry", { entryId: privateEntryId, where: "123 Main St" }, token, "PATCH"),
+    api("me/entry", { entryId: privateEntryId, where: "x".repeat(101) }, token, "PATCH"),
   ).rejects.toThrow("400");
   await expect(
     api("me/entry", { entryId: privateEntryId, rawText: "   " }, token, "PATCH"),
@@ -937,4 +946,170 @@ it("keeps blank sprite cells out of public eligibility while preserving valid si
   expect(submitted.entries[0].visibility).toBe("public");
   expect(submitted.entries[1].sprite.endorsedForPublic).toBe(false);
   expect(submitted.entries[1].visibility).toBe("private");
+});
+
+it("resolves freeform places in one batched call, preserves places in edit(), and supports PATCH /api/me/entry", async () => {
+  const token = demoToken();
+  await api("session", { age: true, lang: "en", code: "", source: "direct" }, token);
+  const gemini = await import("./gemini");
+  const resolveSpy = vi.spyOn(gemini, "resolvePlaces");
+
+  try {
+    // create() batches all non-gazetteer places into ONE resolvePlaces call and skips exact gazetteer entries
+    let b: Bundle = await api(
+      "draft",
+      {
+        lang: "en",
+        items: [
+          { slot: "ideal", text: "Morning mist over hills.", where: "Barnet, North London", when: "" },
+          { slot: "memory0", text: "Rowboat at dusk.", where: "a lake in Vermont", when: "2019" },
+          { slot: "memory1", text: "Cedar tea house.", where: "Kyoto, Japan", when: "2020" },
+          { slot: "memory2", text: "Floating lantern.", where: "in my dreams", when: "" },
+          { slot: "wish_2027", text: "Hot springs in winter.", where: "箱根", when: "" },
+        ],
+      },
+      token,
+    );
+
+    expect(resolveSpy).toHaveBeenCalledTimes(1);
+    expect(resolveSpy).toHaveBeenCalledWith([
+      "Barnet, North London",
+      "a lake in Vermont",
+      "in my dreams",
+      "箱根",
+    ]);
+
+    expect(b.entries[0].place).toEqual({
+      originalText: "Barnet, North London",
+      publicLabel: "North London, UK",
+      countryCode: "GB",
+      lat: 51.7,
+      lng: -0.2,
+      precision: "city",
+      precisionKm: 25,
+      relation: "imagined_here",
+    });
+    expect(b.entries[1].place).toEqual({
+      originalText: "a lake in Vermont",
+      publicLabel: "Vermont, USA",
+      countryCode: "US",
+      lat: 44.6,
+      lng: -72.6,
+      precision: "region",
+      precisionKm: 160,
+      relation: "happened_here",
+    });
+    expect(b.entries[2].place).toMatchObject({
+      publicLabel: "Kyoto, Japan",
+      countryCode: "JP",
+      precision: "city",
+    });
+    expect(b.entries[3].place).toBeNull();
+    expect(b.entries[4].place).toEqual({
+      originalText: "箱根",
+      publicLabel: "Hakone, Japan",
+      countryCode: "JP",
+      lat: 35.2,
+      lng: 139.1,
+      precision: "city",
+      precisionKm: 25,
+      relation: "wished_here",
+    });
+
+    // edit() preserves existing resolved places (by publicLabel or originalText) at $0 cost
+    resolveSpy.mockClear();
+    b = await api(
+      "draft",
+      {
+        id: b.contribution.id,
+        revision: b.contribution.revision,
+        scene: b.card?.currentScenePrompt,
+        entries: b.entries.map((e, i) => ({
+          text: i === 0 ? "Morning mist over quiet hills." : (e.rawText ?? ""),
+          where: i === 1 ? (e.place?.originalText ?? "") : (e.place?.publicLabel ?? ""),
+          when: e.time?.originalText ?? "",
+          sprite: e.sprite.currentPrompt ?? "A charm",
+          language: e.originalLanguage,
+        })),
+      },
+      token,
+      "PATCH",
+    );
+    expect(resolveSpy).not.toHaveBeenCalled();
+    expect(b.entries[0].place?.publicLabel).toBe("North London, UK");
+    expect(b.entries[1].place?.publicLabel).toBe("Vermont, USA");
+
+    // edit() resolves newly changed freeform places outside store.atomic
+    b = await api(
+      "draft",
+      {
+        id: b.contribution.id,
+        revision: b.contribution.revision,
+        scene: b.card?.currentScenePrompt,
+        entries: b.entries.map((e, i) => ({
+          text: e.rawText ?? "",
+          where: i === 0 ? "my nan's house in Devon" : (e.place?.publicLabel ?? ""),
+          when: e.time?.originalText ?? "",
+          sprite: e.sprite.currentPrompt ?? "A charm",
+          language: e.originalLanguage,
+        })),
+      },
+      token,
+      "PATCH",
+    );
+    expect(resolveSpy).toHaveBeenCalledTimes(1);
+    expect(resolveSpy).toHaveBeenCalledWith(["my nan's house in Devon"]);
+    expect(b.entries[0].place).toEqual({
+      originalText: "my nan's house in Devon",
+      publicLabel: "Devon, UK",
+      countryCode: "GB",
+      lat: 50.7,
+      lng: -3.5,
+      precision: "region",
+      precisionKm: 120,
+      relation: "imagined_here",
+    });
+
+    // PATCH /api/me/entry resolves freeform places and bumps contribution revision
+    resolveSpy.mockClear();
+    const prevRevision = b.contribution.revision;
+    const patched = await api(
+      "me/entry",
+      { entryId: b.entries[3].id, where: "Bath, UK" },
+      token,
+      "PATCH",
+    );
+    expect(resolveSpy).toHaveBeenCalledTimes(1);
+    expect(resolveSpy).toHaveBeenCalledWith(["Bath, UK"]);
+    expect(patched.entry.place).toEqual({
+      originalText: "Bath, UK",
+      publicLabel: "Bath, UK",
+      countryCode: "GB",
+      lat: 51.4,
+      lng: -2.4,
+      precision: "city",
+      precisionKm: 25,
+      relation: "happened_here",
+    });
+    const refreshed = await store.atomic((tx) => load(tx, b.contribution.id));
+    expect(refreshed.contribution.revision).not.toBe(prevRevision);
+
+    // Graceful fallback when Gemini resolvePlaces fails: close gazetteer match resolves, unknown becomes null
+    resolveSpy.mockRejectedValueOnce(new Error("Gemini timeout"));
+    const fallbackBundle: Bundle = await api(
+      "draft",
+      {
+        lang: "en",
+        items: [
+          { slot: "ideal", text: "Warm street corner.", where: "sao paulo", when: "" },
+          { slot: "memory0", text: "Quiet stone cottage.", where: "my nan's house in Devon", when: "" },
+        ],
+      },
+      token,
+    );
+    expect(fallbackBundle.entries[0].place?.publicLabel).toBe("São Paulo, Brazil");
+    expect(fallbackBundle.entries[1].place).toBeNull();
+  } finally {
+    resolveSpy.mockRestore();
+  }
 });

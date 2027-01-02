@@ -10,6 +10,15 @@ export type PlaceOption = {
   precision: "city" | "region" | "country";
 };
 
+export type ResolvedPlaceInput = {
+  publicLabel: string;
+  countryCode: string | null;
+  lat: number;
+  lng: number;
+  precision: "city" | "region" | "country";
+  precisionKm: number;
+};
+
 type ExtraRow = [label: string, code: string | null, lat: number, lng: number, km: number];
 
 const extras: ExtraRow[] = [
@@ -382,6 +391,111 @@ export function searchPlaces(query: string, limit = 12): PlaceOption[] {
   return ranked.slice(0, limit).map((r) => r.option);
 }
 
+function relationFor(kind: EntryKind): HonestPlace["relation"] {
+  return kind === "ideal" ? "imagined_here" : kind === "memory" ? "happened_here" : "wished_here";
+}
+
+function roundCoarseCoord(value: number): number {
+  const rounded = Math.round(value * 10) / 10;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+export function tryExactPlace(kind: EntryKind, label: string): HonestPlace | null {
+  const trimmed = label.trim();
+  if (!trimmed) return null;
+  const p = byLabel.get(trimmed);
+  if (!p) return null;
+  return {
+    originalText: trimmed,
+    publicLabel: p.label,
+    countryCode: p.code,
+    lat: p.lat,
+    lng: p.lng,
+    precisionKm: p.km,
+    precision: p.precision,
+    relation: relationFor(kind),
+  };
+}
+
+export function matchClosePlace(raw: string): ResolvedPlaceInput | null {
+  const trimmed = raw.trim();
+  if (trimmed.length < 3) return null;
+  const q = fold(trimmed);
+  if (q.length < 3) return null;
+  const [match] = searchPlaces(trimmed, 1);
+  if (!match) return null;
+  const foldedLabel = fold(match.label);
+  const foldedPrimary = fold(match.label.split(",")[0] ?? "");
+  const clearMatch =
+    foldedLabel === q ||
+    (foldedPrimary.length >= 3 && foldedPrimary === q) ||
+    (q.length >= 4 && foldedLabel.startsWith(q));
+  if (!clearMatch) return null;
+  return {
+    publicLabel: match.label,
+    countryCode: match.code,
+    lat: match.lat,
+    lng: match.lng,
+    precision: match.precision,
+    precisionKm: match.km,
+  };
+}
+
+export function coerceHonestPlace(
+  kind: EntryKind,
+  originalText: string,
+  resolved: ResolvedPlaceInput | null,
+): HonestPlace | null {
+  if (!resolved) return null;
+  const publicLabel =
+    typeof resolved.publicLabel === "string"
+      ? resolved.publicLabel.replace(/\u2014/g, ", ").replace(/\s+/g, " ").trim()
+      : "";
+  if (!publicLabel || publicLabel.length > 80) return null;
+  if (
+    typeof resolved.lat !== "number" ||
+    !Number.isFinite(resolved.lat) ||
+    resolved.lat < -90 ||
+    resolved.lat > 90
+  ) {
+    return null;
+  }
+  if (
+    typeof resolved.lng !== "number" ||
+    !Number.isFinite(resolved.lng) ||
+    resolved.lng < -180 ||
+    resolved.lng > 180
+  ) {
+    return null;
+  }
+  if (
+    resolved.precision !== "city" &&
+    resolved.precision !== "region" &&
+    resolved.precision !== "country"
+  ) {
+    return null;
+  }
+  const rawCode =
+    typeof resolved.countryCode === "string" ? resolved.countryCode.trim().toUpperCase() : "";
+  const countryCode = rawCode && countryNameByCode.has(rawCode) ? rawCode : null;
+  const minKm = resolved.precision === "region" ? 100 : 25;
+  const rawKm =
+    typeof resolved.precisionKm === "number" && Number.isFinite(resolved.precisionKm)
+      ? Math.round(resolved.precisionKm)
+      : minKm;
+  const precisionKm = Math.max(minKm, Math.min(5000, rawKm));
+  return {
+    originalText: originalText.trim() || null,
+    publicLabel,
+    countryCode,
+    lat: roundCoarseCoord(resolved.lat),
+    lng: roundCoarseCoord(resolved.lng),
+    precision: resolved.precision,
+    precisionKm,
+    relation: relationFor(kind),
+  };
+}
+
 export function place(kind: EntryKind, label: string): HonestPlace | null {
   if (!label) return null;
   const p = byLabel.get(label);
@@ -394,6 +508,6 @@ export function place(kind: EntryKind, label: string): HonestPlace | null {
     lng: p.lng,
     precisionKm: p.km,
     precision: p.precision,
-    relation: kind === "ideal" ? "imagined_here" : kind === "memory" ? "happened_here" : "wished_here",
+    relation: relationFor(kind),
   };
 }
