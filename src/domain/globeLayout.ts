@@ -1,5 +1,6 @@
 export const COLOCATED_EPS_PX = 4;
 export const LEADER_LINE_MIN_PX = 18;
+export const CLUSTER_BADGE_MIN_SEP_PX = 36;
 
 export type LandHit = "own-country" | "land" | "ocean";
 
@@ -1104,4 +1105,161 @@ export function materializeSpotPlacements(
   }
 
   return { offsets, visiblePinIds, clusters, slotAssignments };
+}
+
+export type ClusterBadgePlacementBounds = {
+  cx: number;
+  cy: number;
+  maxRimR: number;
+  width: number;
+  height: number;
+  viewportMargin?: number;
+};
+
+const BADGE_OFFSET_RINGS: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = (() => {
+  const deg = (d: number) => (d * Math.PI) / 180;
+  const ringFromAngles = (
+    r: number,
+    anglesDeg: ReadonlyArray<number>,
+  ): Array<readonly [number, number]> =>
+    anglesDeg.map((a) => [Math.cos(deg(a)) * r, Math.sin(deg(a)) * r] as const);
+  const evenRing = (
+    r: number,
+    count: number,
+    startDeg: number,
+  ): Array<readonly [number, number]> => {
+    const pts: Array<readonly [number, number]> = [];
+    for (let i = 0; i < count; i++) {
+      const a = deg(startDeg + (i * 360) / count);
+      pts.push([Math.cos(a) * r, Math.sin(a) * r] as const);
+    }
+    return pts;
+  };
+  return [
+    [[0, 0] as const],
+    ringFromAngles(38, [-39, 0, -141, 39, 180, 141, -90, 90, -65, 65, -115, 115]),
+    evenRing(52, 16, -39),
+    evenRing(68, 16, -28),
+    evenRing(84, 20, -39),
+  ];
+})();
+
+/**
+ * Finds the closest offset around a cluster anchor (ax, ay) inside the globe rim
+ * that maintains >= minSep clearance from both placed sprites and previously
+ * placed cluster badges. Falls back to the highest-clearance in-rim candidate
+ * when no offset can satisfy full separation.
+ */
+export function findClusterBadgePosition(
+  ax: number,
+  ay: number,
+  placedSprites: ReadonlyArray<{ x: number; y: number }>,
+  placedBadges: ReadonlyArray<{ x: number; y: number }>,
+  bounds: ClusterBadgePlacementBounds,
+  minSep = CLUSTER_BADGE_MIN_SEP_PX,
+): { x: number; y: number } {
+  const { cx, cy, maxRimR, width, height, viewportMargin = 22 } = bounds;
+  let fallbackX = ax;
+  let fallbackY = ay;
+  let fallbackClearance = -1;
+
+  for (let r = 0; r < BADGE_OFFSET_RINGS.length; r++) {
+    const ring = BADGE_OFFSET_RINGS[r];
+    let bestInsetX = 0;
+    let bestInsetY = 0;
+    let bestInsetClearance = -1;
+    let bestViewX = 0;
+    let bestViewY = 0;
+    let bestViewClearance = -1;
+
+    for (let c = 0; c < ring.length; c++) {
+      const candX = ax + ring[c][0];
+      const candY = ay + ring[c][1];
+
+      if (Math.hypot(candX - cx, candY - cy) > maxRimR) continue;
+      if (candX < 0 || candX > width || candY < 0 || candY > height) continue;
+
+      let minDist = Number.POSITIVE_INFINITY;
+      for (let s = 0; s < placedSprites.length; s++) {
+        const d = Math.hypot(placedSprites[s].x - candX, placedSprites[s].y - candY);
+        if (d < minDist) minDist = d;
+      }
+      for (let b = 0; b < placedBadges.length; b++) {
+        const d = Math.hypot(placedBadges[b].x - candX, placedBadges[b].y - candY);
+        if (d < minDist) minDist = d;
+      }
+
+      if (fallbackClearance < 0 || minDist > fallbackClearance + 1e-6) {
+        fallbackClearance = minDist;
+        fallbackX = candX;
+        fallbackY = candY;
+      }
+
+      if (minDist < minSep) continue;
+
+      const inInset =
+        candX >= viewportMargin &&
+        candX <= width - viewportMargin &&
+        candY >= viewportMargin &&
+        candY <= height - viewportMargin;
+
+      if (inInset) {
+        if (bestInsetClearance < 0 || minDist > bestInsetClearance + 1e-6) {
+          bestInsetClearance = minDist;
+          bestInsetX = candX;
+          bestInsetY = candY;
+        }
+      } else if (bestViewClearance < 0 || minDist > bestViewClearance + 1e-6) {
+        bestViewClearance = minDist;
+        bestViewX = candX;
+        bestViewY = candY;
+      }
+    }
+
+    if (bestInsetClearance >= 0) {
+      return { x: bestInsetX, y: bestInsetY };
+    }
+    if (bestViewClearance >= 0) {
+      return { x: bestViewX, y: bestViewY };
+    }
+  }
+
+  return { x: fallbackX, y: fallbackY };
+}
+
+/**
+ * Picks the next hidden pin ID in a cluster spot in deterministic round-robin order
+ * when a user clicks a +N badge at max zoom, ensuring every overflow or capacity-0
+ * pin remains reachable and cycles cleanly on repeated clicks.
+ */
+export function pickNextClusterPinId(
+  poolIds: ReadonlyArray<string>,
+  visibleIds: ReadonlySet<string>,
+  activePinId: string | null,
+  lastPickedId: string | null,
+): string | null {
+  const n = poolIds.length;
+  if (n === 0) return null;
+
+  const anchorId =
+    lastPickedId && poolIds.includes(lastPickedId)
+      ? lastPickedId
+      : activePinId && poolIds.includes(activePinId)
+        ? activePinId
+        : null;
+  const startIndex = anchorId !== null ? (poolIds.indexOf(anchorId) + 1) % n : 0;
+
+  for (let offset = 0; offset < n; offset++) {
+    const id = poolIds[(startIndex + offset) % n];
+    if (!visibleIds.has(id) && id !== activePinId) return id;
+  }
+  for (let offset = 0; offset < n; offset++) {
+    const id = poolIds[(startIndex + offset) % n];
+    if (!visibleIds.has(id)) return id;
+  }
+  for (let offset = 0; offset < n; offset++) {
+    const id = poolIds[(startIndex + offset) % n];
+    if (id !== activePinId) return id;
+  }
+  return poolIds[startIndex];
 }

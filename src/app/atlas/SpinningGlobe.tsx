@@ -26,7 +26,9 @@ import {
   computeLandFitSpots,
   computeMinSep,
   computeZoomOffsetScale,
+  findClusterBadgePosition,
   materializeSpotPlacements,
+  pickNextClusterPinId,
   reconcileSpotSelections,
   shouldDrawLeaderLine,
   type ClusterBadge,
@@ -69,7 +71,7 @@ for (const rec of countryRecords) {
 const drawnCountryCodes = new Set<string>(countryFeaturesByAlpha2.keys());
 
 const MIN_ZOOM = 1;
-const MAX_ZOOM = 5;
+const MAX_ZOOM = 8;
 const MAX_PHI = 55;
 const FADE_START_RAD = (66 * Math.PI) / 180;
 const FADE_END_RAD = (84 * Math.PI) / 180;
@@ -506,6 +508,7 @@ export function SpinningGlobe({
   const clusterRefCallbacksRef = useRef<Map<string, (node: HTMLButtonElement | null) => void>>(
     new Map(),
   );
+  const clusterCycleRef = useRef<Map<string, string>>(new Map());
 
   // Multi-pointer drag, pinch, and sprite-initiated drag state
   const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -1506,7 +1509,8 @@ export function SpinningGlobe({
     }
     lastRenderPlacementsRef.current = renderPlacements;
 
-    // 10. Sync +N overflow cluster badges (tucked neatly beside anchor & clear of placed sprites)
+    // 10. Sync +N overflow cluster badges (clear of placed sprites and earlier badges)
+    const placedBadgeCoords: Array<{ x: number; y: number }> = [];
     for (let i = 0; i < activeClusters.length; i++) {
       const cluster = activeClusters[i];
       const el = clusterNodeMapRef.current.get(cluster.key);
@@ -1544,34 +1548,19 @@ export function SpinningGlobe({
         continue;
       }
 
-      const badgeCandidates: ReadonlyArray<[number, number]> = [
-        [24, -20],
-        [28, 0],
-        [-24, -20],
-        [24, 20],
-        [-28, 0],
-        [-24, 20],
-        [0, -28],
-        [0, 28],
-      ];
-      let bx = pt[0];
-      let by = pt[1];
-      let bestScore = -1;
-      for (let c = 0; c < badgeCandidates.length; c++) {
-        const cxCand = pt[0] + badgeCandidates[c][0];
-        const cyCand = pt[1] + badgeCandidates[c][1];
-        if (Math.hypot(cxCand - cx, cyCand - cy) > radius - rimMargin) continue;
-        let minSpriteDist = Number.POSITIVE_INFINITY;
-        for (let s = 0; s < placedSpriteCoords.length; s++) {
-          const d = Math.hypot(placedSpriteCoords[s].x - cxCand, placedSpriteCoords[s].y - cyCand);
-          if (d < minSpriteDist) minSpriteDist = d;
-        }
-        if (minSpriteDist > bestScore) {
-          bestScore = minSpriteDist;
-          bx = cxCand;
-          by = cyCand;
-        }
-      }
+      const { x: bx, y: by } = findClusterBadgePosition(
+        pt[0],
+        pt[1],
+        placedSpriteCoords,
+        placedBadgeCoords,
+        {
+          cx,
+          cy,
+          maxRimR: Math.max(0, radius - rimMargin),
+          width,
+          height,
+        },
+      );
 
       if (bx < 0 || bx > width || by < 0 || by > height) {
         el.style.opacity = "0";
@@ -1583,6 +1572,8 @@ export function SpinningGlobe({
         focusedKeysRef.current.delete(clusterHoverKey);
         continue;
       }
+
+      placedBadgeCoords.push({ x: bx, y: by });
 
       const cosTheta = Math.max(0, Math.cos(dist));
       const sphereScale = 0.84 + 0.16 * Math.pow(cosTheta, 0.55);
@@ -1784,6 +1775,9 @@ export function SpinningGlobe({
     }
     for (const key of Array.from(clusterRefCallbacksRef.current.keys())) {
       if (!liveClusterKeys.has(key)) clusterRefCallbacksRef.current.delete(key);
+    }
+    for (const key of Array.from(clusterCycleRef.current.keys())) {
+      if (!liveClusterKeys.has(key)) clusterCycleRef.current.delete(key);
     }
   }, [shownPins, clusters]);
 
@@ -2277,7 +2271,9 @@ export function SpinningGlobe({
 
     const inverted = projection.invert?.([x, y]);
     const nextZoom =
-      targetZoomRef.current >= 4.2 ? 1 : clamp(targetZoomRef.current * 1.75, MIN_ZOOM, MAX_ZOOM);
+      targetZoomRef.current >= MAX_ZOOM - 0.8
+        ? 1
+        : clamp(targetZoomRef.current * 1.75, MIN_ZOOM, MAX_ZOOM);
     if (inverted && Number.isFinite(inverted[0]) && Number.isFinite(inverted[1])) {
       animateTo([wrapLon(-inverted[0]), clamp(-inverted[1], -MAX_PHI, MAX_PHI)], nextZoom, 460);
     } else {
@@ -2490,6 +2486,27 @@ export function SpinningGlobe({
                 }
                 markInteraction();
                 clearLeavingSprites();
+                const atMaxZoom =
+                  zoomRef.current >= MAX_ZOOM - 0.1 && targetZoomRef.current >= MAX_ZOOM - 0.1;
+                if (atMaxZoom) {
+                  const spot = landFitSpotsRef.current.find((s) => s.key === cluster.key);
+                  if (spot) {
+                    const nextPinId = pickNextClusterPinId(
+                      spot.pool.map((p) => p.id),
+                      settledViewRef.current.visibleEvaluatedIds,
+                      dataRef.current.activePinId,
+                      clusterCycleRef.current.get(cluster.key) ?? null,
+                    );
+                    const nextPin = nextPinId
+                      ? placedPins.find((p) => p.id === nextPinId)
+                      : undefined;
+                    if (nextPin) {
+                      clusterCycleRef.current.set(cluster.key, nextPin.id);
+                      onSelectPin(nextPin);
+                      return;
+                    }
+                  }
+                }
                 animateTo(
                   [wrapLon(-cluster.lng), clamp(-cluster.lat, -MAX_PHI, MAX_PHI)],
                   clamp(Math.max(zoomRef.current * 1.9, 2.8), MIN_ZOOM, MAX_ZOOM),

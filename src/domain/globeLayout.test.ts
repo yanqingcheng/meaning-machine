@@ -5,13 +5,16 @@ import { describe, expect, it } from "vitest";
 import world from "world-atlas/countries-110m.json";
 import { alpha2FromIsoNumeric } from "./globe";
 import {
+  CLUSTER_BADGE_MIN_SEP_PX,
   advanceSpotSelections,
   computeLandFitSpots,
   computeMinSep,
   computeZoomOffsetScale,
+  findClusterBadgePosition,
   isStrictLandFit,
   materializeSpotPlacements,
   maxPinsPerSpotForBucket,
+  pickNextClusterPinId,
   reconcileSpotSelections,
   scalePinOffsetForZoom,
   selectSpotVisibleIds,
@@ -989,5 +992,110 @@ describe("spot rotation helpers: fair person-first, no-immediate-repeat sampling
       () => 0,
     );
     expect(reconciled.get("spot:gb-3")).toEqual(["a1", "b1"]);
+  });
+});
+
+describe("cluster badge placement and max-zoom cycling", () => {
+  it("keeps +N badges >= 36px apart from both sprites and previously placed badges for 2 GB + Amsterdam + Brussels at 1x", () => {
+    const width = 375;
+    const height = 667;
+    const cx = width * 0.5;
+    const cy = height * 0.485;
+    const radius = Math.min(width * 0.41, height * 0.41, 230);
+    const rimMargin = 18;
+
+    const projection = geoOrthographic()
+      .scale(radius)
+      .translate([cx, cy])
+      .rotate([-2, -52, 0])
+      .clipAngle(90);
+    const classifyLand = makeWorldClassifier(projection);
+
+    const gbPt = projection([-2, 54])!;
+    const amsPt = projection([4.9, 52.37])!;
+    const bruPt = projection([4.35, 50.85])!;
+
+    const spots = computeLandFitSpots(
+      [
+        { id: "amsterdam", publicGroupId: "p1", ax: amsPt[0], ay: amsPt[1], lat: 52.37, lng: 4.9, countryCode: "NL" },
+        { id: "brussels", publicGroupId: "p2", ax: bruPt[0], ay: bruPt[1], lat: 50.85, lng: 4.35, countryCode: "BE" },
+        { id: "gb-1", publicGroupId: "p3", ax: gbPt[0], ay: gbPt[1], lat: 54, lng: -2, countryCode: "GB" },
+        { id: "gb-2", publicGroupId: "p4", ax: gbPt[0], ay: gbPt[1], lat: 54, lng: -2, countryCode: "GB" },
+      ],
+      {
+        cx,
+        cy,
+        radius,
+        zoom: 1,
+        rimMargin,
+        classifyLand,
+        hasCountryPolygon: (code) => countryByAlpha2.has(code),
+      },
+    );
+
+    const selections = reconcileSpotSelections(spots, new Map(), null, () => 0);
+    const materialized = materializeSpotPlacements(spots, selections);
+
+    expect(materialized.clusters.length).toBeGreaterThanOrEqual(2);
+
+    const placedSprites: Array<{ x: number; y: number }> = [];
+    for (const spot of spots) {
+      for (const slot of spot.slots) {
+        placedSprites.push({ x: slot.x, y: slot.y });
+      }
+    }
+
+    const placedBadges: Array<{ x: number; y: number }> = [];
+    for (const cluster of materialized.clusters) {
+      const pt = projection([cluster.lng, cluster.lat])!;
+      const pos = findClusterBadgePosition(pt[0], pt[1], placedSprites, placedBadges, {
+        cx,
+        cy,
+        maxRimR: radius - rimMargin,
+        width,
+        height,
+      });
+
+      expect(Math.hypot(pos.x - cx, pos.y - cy)).toBeLessThanOrEqual(radius - rimMargin + 1e-6);
+      for (const sprite of placedSprites) {
+        expect(Math.hypot(pos.x - sprite.x, pos.y - sprite.y)).toBeGreaterThanOrEqual(
+          CLUSTER_BADGE_MIN_SEP_PX - 1e-6,
+        );
+      }
+      for (const prev of placedBadges) {
+        expect(Math.hypot(pos.x - prev.x, pos.y - prev.y)).toBeGreaterThanOrEqual(
+          CLUSTER_BADGE_MIN_SEP_PX - 1e-6,
+        );
+      }
+      placedBadges.push(pos);
+    }
+  });
+
+  it("cycles cleanly through every pin in capacity-0 and overflowing spots at max zoom", () => {
+    // Capacity-0 single pin (e.g. Brussels blocked by Amsterdam)
+    expect(pickNextClusterPinId(["brussels"], new Set(["amsterdam"]), null, null)).toBe("brussels");
+    expect(pickNextClusterPinId(["brussels"], new Set(["amsterdam"]), "brussels", "brussels")).toBe(
+      "brussels",
+    );
+
+    // Capacity-0 multi-pin pool cycles through both pins without sticking
+    const pool2 = ["b1", "b2"];
+    const p1 = pickNextClusterPinId(pool2, new Set(), null, null);
+    expect(p1).toBe("b1");
+    const p2 = pickNextClusterPinId(pool2, new Set(), p1, p1);
+    expect(p2).toBe("b2");
+    const p3 = pickNextClusterPinId(pool2, new Set(), p2, p2);
+    expect(p3).toBe("b1");
+
+    // Capacity-1 spot with 3 pins [a, b, c]: visits b -> c -> a -> b instead of bouncing a <-> b
+    const pool3 = ["a", "b", "c"];
+    const click1 = pickNextClusterPinId(pool3, new Set(["a"]), null, null);
+    expect(click1).toBe("b");
+    const click2 = pickNextClusterPinId(pool3, new Set(["b"]), click1, click1);
+    expect(click2).toBe("c");
+    const click3 = pickNextClusterPinId(pool3, new Set(["c"]), click2, click2);
+    expect(click3).toBe("a");
+    const click4 = pickNextClusterPinId(pool3, new Set(["a"]), click3, click3);
+    expect(click4).toBe("b");
   });
 });
