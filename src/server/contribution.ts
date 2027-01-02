@@ -171,7 +171,7 @@ export async function create(uid: string, { items, lang }: z.infer<typeof draftS
           id: cardId,
           contributionId: cid,
           status: "prompt_drafted",
-          styleVersion: "cheng-gouache-v1",
+          styleVersion: "qing-gouache-v1",
           aspectRatio: "3:4",
           draftedScenePrompt: result.scene,
           currentScenePrompt: result.scene,

@@ -290,7 +290,7 @@ describe("project() spritePalette and INV-1 card privacy wall", () => {
         createdAt: 1,
         updatedAt: 1,
         status: "ready",
-        styleVersion: "cheng-gouache-v1",
+        styleVersion: "qing-gouache-v1",
         aspectRatio: "3:4",
         draftedScenePrompt: "Tea scene",
         currentScenePrompt: "Tea scene",

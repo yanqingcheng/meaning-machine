@@ -61,7 +61,7 @@ Keep this crisp and obviously optional:
      - **Personal Keepsake Card scene** (bringing your ideal and memories into one unified matte gouache composition).
      - **Sprite descriptions** (1 charm for your Ideal Life, 1 for your 2027 intention if entered, and 1 per Memory: 2 to 6 sprites total, packed cleanly onto one `3x2` 1K sprite sheet).
    - Contributor edits any description in plain words before painting.
-   - Cheng's locked **1970s matte gouache house-style directive** is appended server-side and cannot be overridden.
+   - Qing's locked **1970s matte gouache house-style directive** is appended server-side and cannot be overridden.
 3. **Click "Paint my card & sprites"** (2 clean 1K Nano Banana 3 calls: 1 keepsake card + 1 sprite sheet = ~$0.067 total).
 
 ### Step 6: Endorse Art, Privacy & Submit (No Un-Endorsed Public Art!)

@@ -202,7 +202,7 @@ interface KeepsakeCard {
   updatedAt: Timestamp;
 
   status: 'prompt_drafted' | 'queued_budget' | 'generating' | 'ready' | 'failed';
-  styleVersion: string;                // Locked server-side Cheng house style, e.g. 'cheng-gouache-v1'
+  styleVersion: string;                // Locked server-side Qing house style, e.g. 'qing-gouache-v1'
   aspectRatio: '7:12' | '3:4';
 
   draftedScenePrompt: string;

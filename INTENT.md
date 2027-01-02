@@ -48,7 +48,7 @@ From Qing's kickoff ([docs/OWNER-LOG.md](docs/OWNER-LOG.md), 2027-01-01):
 - **Multilingual:** Contributors write in any language and their original words stay primary. Site UI and async public translations launch in **5 common languages**: English (`en`), Simplified Chinese (`zh-Hans`), Spanish (`es`), Japanese (`ja`), and French (`fr`).
 
 ### Art, endorsement & sprites-only map
-- **Two visual artifacts in Cheng's house style** (1970s modernist opaque matte gouache, crisp cool neutral-white paper, zero sepia, zero AI clichés; Nano Banana 3):
+- **Two visual artifacts in Qing's house style** (1970s modernist opaque matte gouache, crisp cool neutral-white paper, zero sepia, zero AI clichés; Nano Banana 3):
   1. **Personal Keepsake Card:** unified painting incorporating their ideal and memories (also drives deterministic zero-LLM colour theming on their personal page).
   2. **Sprite Sheet (up to 6 sprites on one `3x2` 1K sheet):** separate hand-painted gouache charms for their ideal, optional 2027 wish, and each memory (1 to 4), used as map pins.
 - **View and edit drafted art prompts & extracted metadata BEFORE painting** (house-style directive stays locked server-side).

@@ -494,3 +494,11 @@ Conventions:
 > also the globe warps when I click between the different modes. let's be 2026 about this. s. ooth gorgeous animations and modelling, highly performant and slick, come on
 
 > It's fine to not display all pins as long as we're randomly rotating through them sensibly
+
+---
+
+## 2027-01-02 - House Style Naming Correction ("Qing" instead of "Cheng")
+
+`[Editorial: Context - Clarifies earlier dictation in the 2027-01-01 Part B kickoff ("Cheng's house style"). House-style references across docs and code should say "Qing" (e.g. Qing's house style / qing-gouache-v1), while keeping full-name credits as "Yanqing Cheng".]`
+
+> where it says Cheng it should probably say Qing btw

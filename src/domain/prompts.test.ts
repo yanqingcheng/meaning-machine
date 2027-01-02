@@ -23,8 +23,8 @@ const turn = (role: InterviewTurn["role"], text: string): InterviewTurn => ({
   createdAt: 1,
 });
 
-describe("Cheng house style and prompt assembly", () => {
-  it("locks the Cheng matte gouache style at the end of every card and sprite prompt", () => {
+describe("Qing house style and prompt assembly", () => {
+  it("locks the Qing matte gouache style at the end of every card and sprite prompt", () => {
     const cardPrompt = prompt(["A sunlit kitchen table with two warm mugs and open window"], true);
     expect(cardPrompt.endsWith(style)).toBe(true);
     expect(cardPrompt).toContain("3:4 portrait");

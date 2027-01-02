@@ -213,7 +213,7 @@ export function fallbackFollowUp(kind: EntryKind, turn: number, messages: Interv
 }
 
 export const style = [
-  "Cheng house style: hand-painted 1970s modernist opaque matte gouache on crisp cool neutral-white lightly toothed cotton paper.",
+  "Qing house style: hand-painted 1970s modernist opaque matte gouache on crisp cool neutral-white lightly toothed cotton paper.",
   "Carve every form from overlapping loaded flat-bristle pigment planes, directional brush drag, dry-brush skips, and decisive light, midtone, and shadow shapes, with subtle unpainted paper-tooth highlights and deliberate negative space.",
   "Keep whites crisp and cool neutral-white (strictly zero sepia, tea-stained, browned, or yellowed vintage wash).",
   "Use richly pigmented, tactile matte gouache tones (deep ultramarine, vermilion, ochre-gold, chalk white, coastal teal, sunlit olive, plum, and cool slate-umber shadows) with unified natural lighting across the whole composition.",
