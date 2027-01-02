@@ -1,7 +1,8 @@
 "use client";
 import { useState, useEffect, type ReactNode } from "react";
-import { languages, words } from "../domain/words";
+import { languages, ui, words } from "../domain/words";
 import { locales, type SiteLocale, type Bundle, type Contributor, type Invite } from "../domain/model";
+import { Mark } from "./ui/Mark";
 type Session = {
   local: boolean;
   mode: string;
@@ -172,10 +173,12 @@ export function useTask() {
   }
   return {
     busy,
+    error,
+    clearError: () => setError(""),
     run,
     notice: (
       <div aria-live="polite">
-        {busy && <p className="pending">Working…</p>}
+        {busy && <p className="pending">Working...</p>}
         {error && <p role="alert">{error}</p>}
       </div>
     ),
@@ -193,9 +196,10 @@ export function useLanguage() {
   return {
     lang,
     w: words[lang],
+    u: ui[lang],
     picker: (
       <select
-        aria-label="Language"
+        aria-label={ui[lang].common.language}
         className="language"
         value={lang}
         onChange={(e) => {
@@ -212,27 +216,25 @@ export function useLanguage() {
     ),
   };
 }
-export function Header({ children }: { children?: ReactNode }) {
+export function Header({ children, lang = "en" }: { children?: ReactNode; lang?: SiteLocale }) {
+  const brand = ui[lang].common.brand;
   return (
     <header>
-      <a href="/" className="brand">
-        <svg aria-hidden width="34" height="34" viewBox="0 0 40 40" stroke="currentColor" fill="none">
-          <ellipse cx="20" cy="20" rx="18" ry="12" />
-          <ellipse transform="rotate(-54 20 20)" cx="20" cy="20" rx="18" ry="12" />
-          <path d="M20 12L22 18L28 20L22 22L20 28L18 22L12 20L18 18Z" fill="currentColor" />
-        </svg>{" "}
-        Meaning Machine
+      <a href="/" className="brand" aria-label={brand}>
+        <Mark size={28} />
+        <span className="brandName">{brand}</span>
       </a>
       <nav>{children}</nav>
     </header>
   );
 }
-export function Footer() {
+export function Footer({ lang = "en" }: { lang?: SiteLocale }) {
+  const common = ui[lang].common;
   return (
     <footer>
-      <a href="/privacy">Privacy</a>
-      <a href="/terms">Terms</a>
-      <a href="/me">Your page</a>
+      <a href="/privacy">{common.privacy}</a>
+      <a href="/terms">{common.terms}</a>
+      <a href="/me">{words[lang].me}</a>
     </footer>
   );
 }

@@ -1,12 +1,54 @@
+import type { CSSProperties } from "react";
 import type { CardPalette } from "./model";
 type RGB = [number, number, number];
+export type PersonalTheme = {
+  wall: string;
+  stripe: string;
+  paper: string;
+  ink: string;
+  muted: string;
+  focus: string;
+};
+export type ThemeVar =
+  | "--wall"
+  | "--stripe"
+  | "--paper"
+  | "--ink"
+  | "--muted"
+  | "--focus"
+  | "--accent"
+  | "--pigment";
+export type ThemeStyle = CSSProperties & Record<ThemeVar, string>;
+const GALLERY_PAPER = "#F4F6F7";
+const GALLERY_INK = "#14252E";
+const GALLERY_MUTED = "#4A5C66";
 const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const channel = (v: number) =>
   Math.round(
     255 * Math.min(1, Math.max(0, v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)),
   );
+function parseHex(hex: string): RGB | null {
+  const clean = hex.trim().replace(/^#/, "");
+  if (/^[0-9a-f]{6}$/i.test(clean)) {
+    return [
+      parseInt(clean.slice(0, 2), 16),
+      parseInt(clean.slice(2, 4), 16),
+      parseInt(clean.slice(4, 6), 16),
+    ];
+  }
+  if (/^[0-9a-f]{3}$/i.test(clean)) {
+    return [
+      parseInt(clean[0] + clean[0], 16),
+      parseInt(clean[1] + clean[1], 16),
+      parseInt(clean[2] + clean[2], 16),
+    ];
+  }
+  return null;
+}
 function luminance(hex: string) {
-  const [r, g, b] = [1, 3, 5].map((i) => linear(parseInt(hex.slice(i, i + 2), 16) / 255));
+  const rgb = parseHex(hex);
+  if (!rgb) return 0;
+  const [r, g, b] = rgb.map((v) => linear(v / 255));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 export function contrast(a: string, b: string) {
@@ -85,5 +127,84 @@ export function palette(pixels: Uint8Array): CardPalette {
     primaryPigment: ink(main.light, main.chroma, main.hue),
     accentPigment: ink(accent.light, accent.chroma, accent.hue),
     isDarkDominant: dark * 6 > pixels.length,
+  };
+}
+
+function darkenToContrast(
+  paper: string,
+  chroma: number,
+  hue: number,
+  minContrast: number,
+  startLightness: number,
+): string {
+  const steps = Math.round(startLightness * 200);
+  for (let i = steps; i >= 0; i--) {
+    const hex = ink(i / 200, chroma, hue);
+    if (contrast(hex, paper) >= minContrast) return hex;
+  }
+  return "#000000";
+}
+
+/**
+ * Zero-sepia display-time pigment wall theme derived from a card's palette.
+ * Warm hues (20..115 deg) or near-neutral pigments (C < 0.03) clamp paper and
+ * text to cool gallery defaults while keeping the raw wall and stripe pigments.
+ */
+export function personalTheme(p: CardPalette): PersonalTheme {
+  const wall = p.primaryPigment;
+  const stripe = p.accentPigment;
+  const rgb = parseHex(wall);
+  if (!rgb) {
+    return {
+      wall,
+      stripe,
+      paper: GALLERY_PAPER,
+      ink: GALLERY_INK,
+      muted: GALLERY_MUTED,
+      focus: GALLERY_INK,
+    };
+  }
+
+  const { chroma, hue } = lch(rgb);
+  const hueDeg = ((hue * 180) / Math.PI + 360) % 360;
+  const isWarmOrNeutral = chroma < 0.03 || (hueDeg >= 20 && hueDeg <= 115);
+
+  if (isWarmOrNeutral) {
+    return {
+      wall,
+      stripe,
+      paper: GALLERY_PAPER,
+      ink: GALLERY_INK,
+      muted: GALLERY_MUTED,
+      focus: GALLERY_INK,
+    };
+  }
+
+  const paper = ink(0.972, 0.01, hue);
+  const textInk = darkenToContrast(paper, 0.04, hue, 11, 0.5);
+  const muted = darkenToContrast(paper, 0.035, hue, 5.5, 0.65);
+
+  return {
+    wall,
+    stripe,
+    paper,
+    ink: textInk,
+    muted,
+    focus: textInk,
+  };
+}
+
+export function themeStyle(p?: CardPalette | null): ThemeStyle | undefined {
+  if (!p) return undefined;
+  const t = personalTheme(p);
+  return {
+    "--wall": t.wall,
+    "--stripe": t.stripe,
+    "--paper": t.paper,
+    "--ink": t.ink,
+    "--muted": t.muted,
+    "--focus": t.focus,
+    "--accent": t.stripe,
+    "--pigment": t.wall,
   };
 }

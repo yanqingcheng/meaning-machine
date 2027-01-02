@@ -27,6 +27,11 @@ const bannedVoicePatterns = [
   /\b(?:so\s+|truly\s+|deeply\s+)?(?:meaningful|poignant|magical|sacred|heartwarming|touching|inspiring)\b/i,
   /\bwhat\s+are\s+you\s+doing\s+with\s+your\s+hands\b/i,
   /\bjust\s+outside\s+the\s+frame\b/i,
+  /\b(?:clear|full)\s+picture\b/i,
+  /\blaid\s+out\s+clearly\b/i,
+  /\bmove\s+on\b/i,
+  /\bgo\s+to\s+the\s+next\s+step\b/i,
+  /进入下一步/,
 ];
 
 export type VoiceFailureReason =
@@ -46,11 +51,11 @@ export function interview(kind: EntryKind, turn: number): string {
   const stepGuidance =
     kind === "ideal"
       ? turn <= 1
-        ? "If their reply is already concrete and vivid, or brief and guarded, give a plain 1-sentence acknowledgement without praise and invite them to move on to sharing a memory. Otherwise ask 1 short, open, high-level question grounded in their words, such as 'What do you see, hear, and smell?'."
-        : "Only if genuinely helpful, ask 1 short, plain, open question about what makes a detail they named feel right to them; otherwise give a plain 1-sentence acknowledgement and invite them to move on."
+        ? "If their reply is already concrete and vivid, or brief and guarded, give a plain 1-sentence acknowledgement grounded in their words without praise. Otherwise ask 1 short, open, high-level question grounded in their words, such as 'What do you see, hear, and smell?'."
+        : "Only if genuinely helpful, ask 1 short, plain, open question about what makes a detail they named feel right to them; otherwise give a plain 1-sentence acknowledgement without praise."
       : kind === "memory"
-        ? "Offer at most 1 brief, open, high-level question such as 'Can you tell me more about what was happening in this moment?' or 'What makes this moment matter to you?' only if it leaves room to say more; otherwise acknowledge plainly and invite them to move on."
-        : "Offer at most 1 brief, open, high-level question grounded in their words if helpful; otherwise acknowledge plainly and invite them to move on.";
+        ? "Offer at most 1 brief, open, high-level question such as 'Can you tell me more about what was happening in this moment?' or 'What makes this moment matter to you?' only if it leaves room to say more; otherwise acknowledge plainly in 1 short sentence."
+        : "Offer at most 1 brief, open, high-level question grounded in their words if helpful; otherwise acknowledge plainly in 1 short sentence.";
 
   return [
     `You are conducting the ${kind} step of a short personal interview (follow-up turn ${turn}).`,
@@ -60,6 +65,9 @@ export function interview(kind: EntryKind, turn: number): string {
     "Respect brevity and boundaries: accept short fragments warmly and plainly without prying.",
     "Strict anti-AI voice rules: write 1 to 2 short sentences maximum, plain text only, no markdown, no surrounding quotes, no em dashes.",
     "Zero sycophancy, gushing, praise, or therapy cliches. Never use phrases like 'What a beautiful vision', 'Thank you for sharing something so meaningful', 'That really resonates', 'It sounds like you deeply value', 'Hold space', 'Journey', 'Tapestry of your soul', or 'Frequency/vibration'.",
+    "Never assess or grade the contributor's answer (no 'clear picture', 'full picture', or 'laid out clearly').",
+    "Never narrate UI buttons or navigation (never say 'move on to a memory', 'go to the next step', or '进入下一步'); the Next button is already visible.",
+    "Never use the phrase 'move on' in replies to memories or any other step, as it can land painfully beside a tender or bereaved memory.",
     "Never ask overly specific, cute, or frame-imposing questions (such as 'what are you doing with your hands?' or 'what was happening just outside the frame?'). Keep any question simple, open, and high-level.",
     stepGuidance,
   ].join(" ");

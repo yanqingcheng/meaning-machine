@@ -1,9 +1,9 @@
 import { Header, Footer } from "../client";
 export default function Terms() {
   return (
-    <>
+    <div data-room="paper">
       <Header />
-      <main className="paper">
+      <main className="paper legal">
         <h1>Terms</h1>
         <p>
           Contributors must be at least 18. Share your own material and obtain permission from anyone
@@ -28,6 +28,6 @@ export default function Terms() {
         </p>
       </main>
       <Footer />
-    </>
+    </div>
   );
 }

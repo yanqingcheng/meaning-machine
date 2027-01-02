@@ -1,9 +1,9 @@
 import { Header, Footer } from "../client";
 export default function Privacy() {
   return (
-    <>
+    <div data-room="paper">
       <Header />
-      <main className="paper">
+      <main className="paper legal">
         <h1>Privacy</h1>
         <p>
           You can explore without signing in. When you contribute, Firebase gives you a private account.
@@ -45,6 +45,6 @@ export default function Privacy() {
         </p>
       </main>
       <Footer />
-    </>
+    </div>
   );
 }
