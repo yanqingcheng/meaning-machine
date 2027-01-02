@@ -75,33 +75,43 @@ function makeAtlasPin(overrides: Partial<PublicAtlasPin> & { id: string }): Publ
 
 describe("computeMinSep", () => {
   it("scales proportionally to globe radius on phones and opens up with zoom", () => {
-    // 375px phone globe (radius ~154px) at 1x zoom uses tight ~30.8px spacing
+    // 375px phone globe (radius ~154px) at 1x zoom uses tight ~27.7px spacing
     const phone1x = computeMinSep(154, 1);
-    expect(phone1x).toBeCloseTo(30.8, 1);
-    expect(phone1x).toBeLessThan(34);
+    expect(phone1x).toBeCloseTo(27.72, 2);
+    expect(phone1x).toBeLessThan(29);
 
-    // Tiny landscape globe clamps cleanly to 26px floor
-    expect(computeMinSep(100, 1)).toBe(26);
+    // Tiny landscape globe clamps cleanly to 25px floor
+    expect(computeMinSep(100, 1)).toBe(25);
 
-    // Desktop globe at 1x zoom caps base at 36px and grows smoothly with zoom up to 46px
-    expect(computeMinSep(300, 1)).toBe(36);
-    expect(computeMinSep(300, 3)).toBe(43);
+    // Desktop globe at 1x zoom caps base at 34px and grows smoothly with zoom up to 46px
+    expect(computeMinSep(300, 1)).toBe(34);
+    expect(computeMinSep(300, 3)).toBe(41);
     expect(computeMinSep(300, 5)).toBe(46);
   });
 });
 
 describe("shouldDrawLeaderLine", () => {
-  it("keeps symmetric phone pairs uncluttered while tethering pins pushed beyond 18px", () => {
+  it("tethers off-country sprites (> 4px) and far-displaced pins while keeping in-country pairs uncluttered", () => {
     expect(shouldDrawLeaderLine(0, 0)).toBe(false);
     expect(shouldDrawLeaderLine(0, 16)).toBe(false);
     expect(shouldDrawLeaderLine(12, 12)).toBe(false);
     expect(shouldDrawLeaderLine(18.5, 0)).toBe(true);
     expect(shouldDrawLeaderLine(25, 20)).toBe(true);
+
+    // Displaced outside own country polygon (> 4px) always draws a tether
+    expect(shouldDrawLeaderLine(2, 2, true)).toBe(false);
+    expect(shouldDrawLeaderLine(0, 14.4, true)).toBe(true);
+    expect(shouldDrawLeaderLine(0, 14.4, false)).toBe(false);
+
+    // Zoomed-in symmetric pair sitting inside own country remains untethered; ring-1 pins still tether
+    const zoom25MinSep = computeMinSep(154 * 2.5, 2.5);
+    expect(shouldDrawLeaderLine(0, zoom25MinSep * 0.52, false, zoom25MinSep)).toBe(false);
+    expect(shouldDrawLeaderLine(0, zoom25MinSep * 1.02, false, zoom25MinSep)).toBe(true);
   });
 });
 
 describe("computePinOffsets: land-aware symmetric pair placement", () => {
-  it("places 2 co-located UK pins symmetrically along northern/southern Great Britain on a 375px phone (never 50px west in the Atlantic)", () => {
+  it("hugs Great Britain tightly at 375px phone 1x zoom and tethers offshore sprites back to the UK anchor", () => {
     const cx = 187.5;
     const cy = 200;
     const radius = 154;
@@ -123,6 +133,7 @@ describe("computePinOffsets: land-aware symmetric pair placement", () => {
       radius,
       zoom: 1,
       classifyLand: makeWorldClassifier(projection),
+      hasCountryPolygon: (code) => countryByAlpha2.has(code.toUpperCase()),
     });
 
     const a = offsets.get("chessboard")!;
@@ -132,21 +143,28 @@ describe("computePinOffsets: land-aware symmetric pair placement", () => {
     expect(a.dx + b.dx).toBeCloseTo(0, 4);
     expect(a.dy + b.dy).toBeCloseTo(0, 4);
 
-    // Neither pin is flung 50px west into the North Atlantic Ocean
-    expect(Math.hypot(a.dx, a.dy)).toBeLessThan(18);
-    expect(Math.hypot(b.dx, b.dy)).toBeLessThan(18);
-    expect(Math.abs(a.dx)).toBeLessThan(Math.abs(a.dy)); // aligned along N-S Great Britain spine, not E-W ocean!
+    // Tightly hugs Britain (~14.4px from anchor), aligned along N-S Great Britain spine
+    expect(Math.hypot(a.dx, a.dy)).toBeLessThan(16);
+    expect(Math.hypot(b.dx, b.dy)).toBeLessThan(16);
+    expect(Math.abs(a.dx)).toBeLessThan(Math.abs(a.dy));
 
     // Separated cleanly by >= minSep
     const sep = Math.hypot(a.dx - b.dx, a.dy - b.dy);
     expect(sep).toBeGreaterThanOrEqual(computeMinSep(radius, 1));
+
+    // Because Great Britain is narrower than 28px at 375px phone 1x zoom, both centres
+    // extend past the GB polygon and MUST carry needsTether so neither floats offshore untethered
+    expect(a.offCountry).toBe(true);
+    expect(b.offCountry).toBe(true);
+    expect(a.needsTether).toBe(true);
+    expect(b.needsTether).toBe(true);
   });
 
-  it("places both co-located UK pins directly inside the GB polygon when GB spans the pair spacing", () => {
-    const cx = 480;
-    const cy = 300;
-    const zoom = 1.5;
-    const radius = 290 * zoom;
+  it("places both co-located UK pins inside the GB polygon with needsTether === false once zoomed in (2.5x phone)", () => {
+    const cx = 187.5;
+    const cy = 200;
+    const zoom = 2.5;
+    const radius = 154 * zoom;
     const projection = geoOrthographic()
       .scale(radius)
       .translate([cx, cy])
@@ -166,12 +184,90 @@ describe("computePinOffsets: land-aware symmetric pair placement", () => {
       radius,
       zoom,
       classifyLand: classify,
+      hasCountryPolygon: (code) => countryByAlpha2.has(code.toUpperCase()),
     });
 
     for (const pin of pins) {
       const off = offsets.get(pin.id)!;
       expect(classify(pin.ax + off.dx, pin.ay + off.dy, "GB")).toBe("own-country");
+      expect(off.offCountry).toBe(false);
+      expect(off.needsTether).toBe(false);
     }
+  });
+
+  it("keeps both centres inside a large country (US at 1x phone) with needsTether === false", () => {
+    const cx = 187.5;
+    const cy = 200;
+    const radius = 154;
+    const projection = geoOrthographic()
+      .scale(radius)
+      .translate([cx, cy])
+      .rotate([98, -39, 0])
+      .clipAngle(90);
+
+    const classify = makeWorldClassifier(projection);
+    const usAnchor = projection([-98, 39])!;
+    const pins: ProjectedPinInput[] = [
+      { id: "us-1", ax: usAnchor[0], ay: usAnchor[1], countryCode: "US" },
+      { id: "us-2", ax: usAnchor[0], ay: usAnchor[1], countryCode: "US" },
+    ];
+
+    const offsets = computePinOffsets(pins, {
+      cx,
+      cy,
+      radius,
+      zoom: 1,
+      classifyLand: classify,
+      hasCountryPolygon: (code) => countryByAlpha2.has(code.toUpperCase()),
+    });
+
+    for (const pin of pins) {
+      const off = offsets.get(pin.id)!;
+      expect(classify(pin.ax + off.dx, pin.ay + off.dy, "US")).toBe("own-country");
+      expect(off.offCountry).toBe(false);
+      expect(off.needsTether).toBe(false);
+    }
+  });
+
+  it("falls back to land check for territories without a country polygon", () => {
+    const cx = 200;
+    const cy = 200;
+    const allOcean: LandClassifier = () => "ocean";
+    const allGenericLand: LandClassifier = () => "land";
+
+    const oceanOffsets = computePinOffsets(
+      [
+        { id: "sg-1", ax: cx, ay: cy, countryCode: "SG" },
+        { id: "sg-2", ax: cx, ay: cy, countryCode: "SG" },
+      ],
+      {
+        cx,
+        cy,
+        radius: 154,
+        zoom: 1,
+        classifyLand: allOcean,
+        hasCountryPolygon: () => false,
+      },
+    );
+    expect(oceanOffsets.get("sg-1")!.offCountry).toBe(true);
+    expect(oceanOffsets.get("sg-1")!.needsTether).toBe(true);
+
+    const landOffsets = computePinOffsets(
+      [
+        { id: "sg-1", ax: cx, ay: cy, countryCode: "SG" },
+        { id: "sg-2", ax: cx, ay: cy, countryCode: "SG" },
+      ],
+      {
+        cx,
+        cy,
+        radius: 154,
+        zoom: 1,
+        classifyLand: allGenericLand,
+        hasCountryPolygon: () => false,
+      },
+    );
+    expect(landOffsets.get("sg-1")!.offCountry).toBe(false);
+    expect(landOffsets.get("sg-1")!.needsTether).toBe(false);
   });
 
   it("keeps 2 co-located pins deterministic regardless of input ordering", () => {
@@ -337,5 +433,35 @@ describe("buildSpotLayout: tight low-zoom spot capping", () => {
     const highZoom = buildSpotLayout(ukPins, 3, "uk-5");
     expect(highZoom.shownPins).toHaveLength(6);
     expect(highZoom.clusters).toHaveLength(0);
+  });
+
+  it("fills all 3 slots when 4 co-located pins belong to 1 contributor and the first pin is activePinId", () => {
+    const singleContributorPins = Array.from({ length: 4 }, (_, i) =>
+      makeAtlasPin({
+        id: `solo-${i}`,
+        publicGroupId: "solo-contributor",
+      }),
+    );
+
+    const layout = buildSpotLayout(singleContributorPins, 1, "solo-0");
+    expect(layout.shownPins).toHaveLength(3);
+    expect(layout.shownPins.map((p) => p.id)).toEqual(["solo-0", "solo-1", "solo-2"]);
+    expect(layout.clusters).toHaveLength(1);
+    expect(layout.clusters[0].overflowCount).toBe(1);
+  });
+
+  it("still prioritizes distinct contributors first when activePinId is the first entry of one contributor", () => {
+    const mixedPins = [
+      makeAtlasPin({ id: "a-0", publicGroupId: "person-a" }),
+      makeAtlasPin({ id: "a-1", publicGroupId: "person-a" }),
+      makeAtlasPin({ id: "b-0", publicGroupId: "person-b" }),
+      makeAtlasPin({ id: "c-0", publicGroupId: "person-c" }),
+    ];
+
+    const layout = buildSpotLayout(mixedPins, 1, "a-0");
+    expect(layout.shownPins).toHaveLength(3);
+    expect(new Set(layout.shownPins.map((p) => p.publicGroupId)).size).toBe(3);
+    expect(layout.clusters).toHaveLength(1);
+    expect(layout.clusters[0].overflowCount).toBe(1);
   });
 });

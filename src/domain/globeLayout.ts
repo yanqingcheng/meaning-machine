@@ -17,6 +17,8 @@ export type ProjectedPinInput = {
 export type PinOffset = {
   dx: number;
   dy: number;
+  offCountry: boolean;
+  needsTether: boolean;
 };
 
 export type LayoutOptions = {
@@ -26,6 +28,7 @@ export type LayoutOptions = {
   zoom: number;
   rimMargin?: number;
   classifyLand: LandClassifier;
+  hasCountryPolygon?: (countryCode: string) => boolean;
 };
 
 export type ClusterBadge = {
@@ -50,19 +53,33 @@ function landTierScore(hit: LandHit): number {
 
 /**
  * Radius-proportional minimum separation between sprite centres.
- * Scales tightly on phone-sized globes at 1x zoom (~30px) while opening up
+ * Scales tightly on phone-sized globes at 1x zoom (~28px) while opening up
  * naturally on desktop and zoomed-in views.
  */
 export function computeMinSep(radius: number, zoom: number): number {
-  return clamp(Math.min(radius * 0.2, 36) + (zoom - 1) * 3.5, 26, 46);
+  return clamp(Math.min(radius * 0.18, 34) + (zoom - 1) * 3.5, 25, 46);
 }
 
 /**
- * Any pin (city, region, or country) displaced beyond 18px from its true
- * geographic anchor gets a delicate dashed tether and anchor dot.
+ * Any pin displaced off its own country polygon (or off land when no country
+ * polygon exists) by > 4px, or displaced beyond the leader-line threshold,
+ * gets a delicate dashed tether and shared inked anchor dot.
+ * When `minSep` is supplied, the in-country threshold scales gently with
+ * `max(18, minSep * 0.65)` so zoomed-in symmetric pairs sitting inside their
+ * own country remain untethered while ring-displaced pins (>= 1.02 * minSep)
+ * always draw a tether.
  */
-export function shouldDrawLeaderLine(dx: number, dy: number): boolean {
-  return Math.hypot(dx, dy) > LEADER_LINE_MIN_PX;
+export function shouldDrawLeaderLine(
+  dx: number,
+  dy: number,
+  offCountry = false,
+  minSep?: number,
+): boolean {
+  const dist = Math.hypot(dx, dy);
+  const threshold =
+    minSep !== undefined ? Math.max(LEADER_LINE_MIN_PX, minSep * 0.65) : LEADER_LINE_MIN_PX;
+  if (dist > threshold) return true;
+  return offCountry && dist > COLOCATED_EPS_PX;
 }
 
 /**
@@ -122,36 +139,46 @@ export function buildSpotLayout(
       continue;
     }
 
-    const byGroup = new Map<string, PublicAtlasPin[]>();
-    for (const pin of list) {
-      const g = byGroup.get(pin.publicGroupId);
-      if (g) g.push(pin);
-      else byGroup.set(pin.publicGroupId, [pin]);
-    }
-
     const picked: PublicAtlasPin[] = [];
-    const pickedIds = new Set<string>();
+    let activeId: string | null = null;
+    let activeGroupId: string | null = null;
 
     if (activePinId) {
       const active = list.find((p) => p.id === activePinId);
       if (active) {
         picked.push(active);
-        pickedIds.add(active.id);
+        activeId = active.id;
+        activeGroupId = active.publicGroupId;
       }
     }
 
-    const queues = Array.from(byGroup.values());
+    const byGroup = new Map<string, PublicAtlasPin[]>();
+    for (const pin of list) {
+      if (activeId !== null && pin.id === activeId) continue;
+      const g = byGroup.get(pin.publicGroupId);
+      if (g) g.push(pin);
+      else byGroup.set(pin.publicGroupId, [pin]);
+    }
+
+    // Queue other contributors before the active pin's contributor so distinct
+    // contributors still get first-round representation before a second entry
+    // from the active contributor is added.
+    const queues: PublicAtlasPin[][] = [];
+    for (const [groupId, q] of byGroup) {
+      if (groupId !== activeGroupId) queues.push(q);
+    }
+    if (activeGroupId !== null) {
+      const activeGroupQueue = byGroup.get(activeGroupId);
+      if (activeGroupQueue) queues.push(activeGroupQueue);
+    }
+
     let round = 0;
     while (picked.length < maxPinsPerSpot) {
       let addedInRound = false;
       for (const q of queues) {
         if (round < q.length && picked.length < maxPinsPerSpot) {
-          const candidate = q[round];
-          if (!pickedIds.has(candidate.id)) {
-            picked.push(candidate);
-            pickedIds.add(candidate.id);
-            addedInRound = true;
-          }
+          picked.push(q[round]);
+          addedInRound = true;
         }
       }
       if (!addedInRound) break;
@@ -373,9 +400,30 @@ export function computePinOffsets(
   pins: ReadonlyArray<ProjectedPinInput>,
   options: LayoutOptions,
 ): Map<string, PinOffset> {
-  const { cx, cy, radius, zoom, rimMargin = 18, classifyLand } = options;
+  const { cx, cy, radius, zoom, rimMargin = 18, classifyLand, hasCountryPolygon } = options;
   const minSep = computeMinSep(radius, zoom);
   const maxRimR = Math.max(0, radius - rimMargin);
+
+  const buildOffset = (pin: ProjectedPinInput, x: number, y: number): PinOffset => {
+    const dx = x - pin.ax;
+    const dy = y - pin.ay;
+    let offCountry = false;
+    if (Math.hypot(dx, dy) > COLOCATED_EPS_PX) {
+      const hit = classifyLand(x, y, pin.countryCode);
+      const hasOwnPolygon = pin.countryCode
+        ? hasCountryPolygon
+          ? hasCountryPolygon(pin.countryCode)
+          : true
+        : false;
+      offCountry = hasOwnPolygon ? hit !== "own-country" : hit === "ocean";
+    }
+    return {
+      dx,
+      dy,
+      offCountry,
+      needsTether: shouldDrawLeaderLine(dx, dy, offCountry, minSep),
+    };
+  };
 
   // Cluster pins whose projected anchors are co-located within COLOCATED_EPS_PX
   type AnchorGroup = {
@@ -411,7 +459,7 @@ export function computePinOffsets(
       const pin = group.pins[0];
       if (!collidesAny(pin.ax, pin.ay, placedScreen, minSep)) {
         placedScreen.push({ x: pin.ax, y: pin.ay });
-        offsets.set(pin.id, { dx: 0, dy: 0 });
+        offsets.set(pin.id, buildOffset(pin, pin.ax, pin.ay));
       } else {
         const pos = findBestRingPosition(
           pin.ax,
@@ -425,7 +473,7 @@ export function computePinOffsets(
           classifyLand,
         );
         placedScreen.push(pos);
-        offsets.set(pin.id, { dx: pos.x - pin.ax, dy: pos.y - pin.ay });
+        offsets.set(pin.id, buildOffset(pin, pos.x, pos.y));
       }
       continue;
     }
@@ -449,8 +497,8 @@ export function computePinOffsets(
       if (pair) {
         const [posA, posB] = pair;
         placedScreen.push(posA, posB);
-        offsets.set(pinA.id, { dx: posA.x - pinA.ax, dy: posA.y - pinA.ay });
-        offsets.set(pinB.id, { dx: posB.x - pinB.ax, dy: posB.y - pinB.ay });
+        offsets.set(pinA.id, buildOffset(pinA, posA.x, posA.y));
+        offsets.set(pinB.id, buildOffset(pinB, posB.x, posB.y));
         continue;
       }
       // Fall through to ring placement if rim/neighbors blocked every symmetric axis
@@ -461,7 +509,7 @@ export function computePinOffsets(
       const pin = stablePins[i];
       if (i === 0 && !collidesAny(pin.ax, pin.ay, placedScreen, minSep)) {
         placedScreen.push({ x: pin.ax, y: pin.ay });
-        offsets.set(pin.id, { dx: 0, dy: 0 });
+        offsets.set(pin.id, buildOffset(pin, pin.ax, pin.ay));
       } else {
         const pos = findBestRingPosition(
           pin.ax,
@@ -475,7 +523,7 @@ export function computePinOffsets(
           classifyLand,
         );
         placedScreen.push(pos);
-        offsets.set(pin.id, { dx: pos.x - pin.ax, dy: pos.y - pin.ay });
+        offsets.set(pin.id, buildOffset(pin, pos.x, pos.y));
       }
     }
   }

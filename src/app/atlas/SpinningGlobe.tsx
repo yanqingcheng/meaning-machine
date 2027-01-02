@@ -23,6 +23,7 @@ import {
 } from "../../domain/globe";
 import {
   buildSpotLayout,
+  computeMinSep,
   computePinOffsets,
   shouldDrawLeaderLine,
   zoomBucketFor,
@@ -80,6 +81,7 @@ const ZOOM_SNAP_EPS = 0.0015;
 const VEL_EMA_TAU_MS = 28;
 const COAST_STOP_EPS = 0.018;
 const WASH_FADE_MS = 300;
+const RESIZE_SETTLE_MS = 140;
 
 const GLOBE_COPY: Record<
   SiteLocale,
@@ -386,13 +388,15 @@ export function SpinningGlobe({
   const rafRef = useRef<number | null>(null);
   const lastFrameRef = useRef<number>(0);
 
-  // Smoothed screen-space collision offsets (never running geoContains during drag/coast/turn)
-  const currentOffsetsRef = useRef<Map<string, PinOffset>>(new Map());
+  // Smoothed screen-space collision offsets (never running geoContains during drag/coast/turn/resize)
+  const currentOffsetsRef = useRef<Map<string, { dx: number; dy: number }>>(new Map());
   const targetOffsetsRef = useRef<Map<string, PinOffset>>(new Map());
   const lastTargetKeyRef = useRef<string>("");
   const lastTargetZoomRef = useRef<number>(1);
   const hasTargetsRef = useRef<boolean>(false);
   const wasMovingRef = useRef<boolean>(false);
+  const isResizingRef = useRef<boolean>(false);
+  const resizeSettleTimerRef = useRef<number | null>(null);
   const lastRenderTimeRef = useRef<number>(0);
 
   // Imperative DOM node maps for front-hemisphere sprites & +N badges
@@ -1013,24 +1017,36 @@ export function SpinningGlobe({
       anchors.push({ pin, ax, ay, fade, sphereScale, visible: true });
     }
 
-    // Never run expensive geoContains during drag, pinch, coast, rotation, or active wheel-zoom frames
+    // Never run expensive geoContains during drag, pinch, coast, rotation, active wheel-zoom, or live resize frames
     const isDragging = pointersRef.current.size === 1 && !pinchStartRef.current;
     const isPinching = pinchStartRef.current !== null;
     const isCoasting = Math.hypot(velRef.current[0], velRef.current[1]) > COAST_STOP_EPS;
     const isRotatingAnim = animRef.current !== null;
     const isZoomSettling = Math.abs(targetZoomRef.current - zoom) > ZOOM_SNAP_EPS * 1.5;
+    const isResizing = isResizingRef.current;
     const isMoving =
-      isDragging || isPinching || isCoasting || isRotatingAnim || isZoomSettling || camStillMoving;
+      isDragging ||
+      isPinching ||
+      isCoasting ||
+      isRotatingAnim ||
+      isZoomSettling ||
+      camStillMoving ||
+      isResizing;
 
-    const pinSetKey = `${orderedPins.map((p) => p.id).join(",")}|${Math.round(width)}x${Math.round(height)}|${open ? 1 : 0}`;
+    const visiblePinIdsKey = anchors
+      .filter((a) => a.visible)
+      .map((a) => a.pin.id)
+      .sort()
+      .join(",");
+    const pinSetKey = `${orderedPins.map((p) => p.id).join(",")}|${visiblePinIdsKey}|${open ? 1 : 0}`;
     const zoomChanged = Math.abs(zoom - lastTargetZoomRef.current) > 0.04;
     const pinSetOrLayoutChanged = pinSetKey !== lastTargetKeyRef.current;
     const justSettled = wasMovingRef.current && !isMoving;
     const shouldRecomputeTargets =
-      !hasTargetsRef.current ||
-      pinSetOrLayoutChanged ||
-      justSettled ||
-      (!isMoving && zoomChanged);
+      !isResizing &&
+      (!hasTargetsRef.current ||
+        justSettled ||
+        (!isMoving && (pinSetOrLayoutChanged || zoomChanged)));
 
     wasMovingRef.current = isMoving;
 
@@ -1079,12 +1095,13 @@ export function SpinningGlobe({
         zoom,
         rimMargin,
         classifyLand,
+        hasCountryPolygon: (code) => drawnCountryCodes.has(code),
       });
 
       for (const [id, nextTarget] of computed) {
         targetOffsetsRef.current.set(id, nextTarget);
         if (!currentOffsetsRef.current.has(id)) {
-          currentOffsetsRef.current.set(id, { ...nextTarget });
+          currentOffsetsRef.current.set(id, { dx: nextTarget.dx, dy: nextTarget.dy });
         }
       }
 
@@ -1096,6 +1113,7 @@ export function SpinningGlobe({
     // Gently interpolate currentOffset toward targetOffset over ~180ms (instant if reduced motion)
     const blendAlpha = reduceMotion ? 1 : 1 - Math.exp(-frameDt / OFFSET_SETTLE_TAU_MS);
     let offsetsStillMoving = false;
+    const minSep = computeMinSep(radius, zoom);
 
     const pinPlacements = new Map<
       string,
@@ -1112,6 +1130,7 @@ export function SpinningGlobe({
 
     const maxRimR = Math.max(0, radius - rimMargin);
     const placedSpriteCoords: Array<{ x: number; y: number }> = [];
+    const tetherAnchors: Array<{ ax: number; ay: number; fade: number }> = [];
 
     for (let i = 0; i < anchors.length; i++) {
       const item = anchors[i];
@@ -1128,17 +1147,20 @@ export function SpinningGlobe({
         continue;
       }
 
-      const target = targetOffsetsRef.current.get(item.pin.id) ?? { dx: 0, dy: 0 };
+      const target = targetOffsetsRef.current.get(item.pin.id);
+      const targetDx = target?.dx ?? 0;
+      const targetDy = target?.dy ?? 0;
+      const targetOffCountry = target?.offCountry ?? false;
       let current = currentOffsetsRef.current.get(item.pin.id);
       if (!current) {
-        current = { ...target };
+        current = { dx: targetDx, dy: targetDy };
         currentOffsetsRef.current.set(item.pin.id, current);
       } else {
-        const diffX = target.dx - current.dx;
-        const diffY = target.dy - current.dy;
+        const diffX = targetDx - current.dx;
+        const diffY = targetDy - current.dy;
         if (reduceMotion || Math.hypot(diffX, diffY) < OFFSET_SNAP_EPS_PX) {
-          current.dx = target.dx;
-          current.dy = target.dy;
+          current.dx = targetDx;
+          current.dy = targetDy;
         } else {
           current.dx += diffX * blendAlpha;
           current.dy += diffY * blendAlpha;
@@ -1155,10 +1177,10 @@ export function SpinningGlobe({
         sy = cy + (sy - cy) * pull;
       }
 
-      // Delicate dashed leader line + anchor dot whenever ANY pin (city, region, or country) is displaced > 18px
-      if (shouldDrawLeaderLine(sx - item.ax, sy - item.ay)) {
+      // Delicate dashed leader line whenever a pin is displaced off its country/land or past the tether threshold
+      if (shouldDrawLeaderLine(sx - item.ax, sy - item.ay, targetOffCountry, minSep)) {
         ctx.save();
-        ctx.globalAlpha = 0.38 * item.fade;
+        ctx.globalAlpha = 0.44 * item.fade;
         ctx.beginPath();
         ctx.moveTo(item.ax, item.ay);
         ctx.lineTo(sx, sy);
@@ -1168,16 +1190,19 @@ export function SpinningGlobe({
         ctx.stroke();
         ctx.restore();
 
-        ctx.save();
-        ctx.globalAlpha = 0.88 * item.fade;
-        ctx.beginPath();
-        ctx.arc(item.ax, item.ay, 2.6, 0, Math.PI * 2);
-        ctx.fillStyle = "#14252E";
-        ctx.fill();
-        ctx.lineWidth = 1.25;
-        ctx.strokeStyle = "#FCFDFD";
-        ctx.stroke();
-        ctx.restore();
+        // Deduplicate shared anchor dots so two tethered co-located pins share one crisp dot
+        let existingAnchor: { ax: number; ay: number; fade: number } | null = null;
+        for (let t = 0; t < tetherAnchors.length; t++) {
+          if (Math.hypot(tetherAnchors[t].ax - item.ax, tetherAnchors[t].ay - item.ay) <= 2) {
+            existingAnchor = tetherAnchors[t];
+            break;
+          }
+        }
+        if (existingAnchor) {
+          if (item.fade > existingAnchor.fade) existingAnchor.fade = item.fade;
+        } else {
+          tetherAnchors.push({ ax: item.ax, ay: item.ay, fade: item.fade });
+        }
       }
 
       placedSpriteCoords.push({ x: sx, y: sy });
@@ -1190,6 +1215,21 @@ export function SpinningGlobe({
         sphereScale: item.sphereScale,
         visible: true,
       });
+    }
+
+    // Draw each shared inked anchor dot once on top of the dashed leader lines
+    for (let t = 0; t < tetherAnchors.length; t++) {
+      const anchor = tetherAnchors[t];
+      ctx.save();
+      ctx.globalAlpha = 0.88 * anchor.fade;
+      ctx.beginPath();
+      ctx.arc(anchor.ax, anchor.ay, 2.6, 0, Math.PI * 2);
+      ctx.fillStyle = "#14252E";
+      ctx.fill();
+      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = "#FCFDFD";
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Restore sphere clip before drawing outer ink ring
@@ -1414,6 +1454,7 @@ export function SpinningGlobe({
         rotRef.current = clampedRot;
         zoomRef.current = nextZoom;
         syncZoomBucket(nextZoom);
+        hasTargetsRef.current = false;
         renderAndSettle();
         return;
       }
@@ -1435,15 +1476,34 @@ export function SpinningGlobe({
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
+    let hasMeasured = false;
+    let lastObservedW = 0;
+    let lastObservedH = 0;
     const update = () => {
       const w = el.clientWidth;
       const h = el.clientHeight;
       if (w > 0 && h > 0) {
-        const prevW = stageSizeRef.current.width;
-        const prevH = stageSizeRef.current.height;
+        const sizeChanged = hasMeasured && (w !== lastObservedW || h !== lastObservedH);
+        const bigJump =
+          hasMeasured && (Math.abs(w - lastObservedW) > 120 || Math.abs(h - lastObservedH) > 120);
+        hasMeasured = true;
+        lastObservedW = w;
+        lastObservedH = h;
         stageSizeRef.current = { width: w, height: h };
-        if (Math.abs(w - prevW) > 120 || Math.abs(h - prevH) > 120) {
+        if (bigJump) {
           camGeomRef.current = null;
+        }
+        if (sizeChanged) {
+          isResizingRef.current = true;
+          if (resizeSettleTimerRef.current !== null) {
+            window.clearTimeout(resizeSettleTimerRef.current);
+          }
+          resizeSettleTimerRef.current = window.setTimeout(() => {
+            resizeSettleTimerRef.current = null;
+            isResizingRef.current = false;
+            hasTargetsRef.current = false;
+            renderAndSettle();
+          }, RESIZE_SETTLE_MS);
         }
         renderAndSettle();
       }
@@ -1451,7 +1511,14 @@ export function SpinningGlobe({
     update();
     const observer = new ResizeObserver(update);
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      if (resizeSettleTimerRef.current !== null) {
+        window.clearTimeout(resizeSettleTimerRef.current);
+        resizeSettleTimerRef.current = null;
+      }
+      isResizingRef.current = false;
+    };
   }, [renderAndSettle]);
 
   // Trigger ~300ms gouache wash crossfade whenever country washes change (plane switch / Time Ribbon)
