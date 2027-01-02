@@ -75,3 +75,130 @@ it("never requires a Google account during judging", () => {
   expect(googleGateAvailable(Date.parse("2027-01-16T07:59:59Z"))).toBe(false);
   expect(googleGateAvailable(Date.parse("2027-01-16T08:00:00Z"))).toBe(true);
 });
+
+describe("multilingual honestTime parsing", () => {
+  it("parses years, ranges, and approximate years across all 5 languages while preserving originalText", () => {
+    for (const raw of ["2018", "2018年", "  2018  ", "２０１８年"]) {
+      expect(honestTime(raw)).toMatchObject({
+        originalText: raw,
+        startYear: 2018,
+        endYear: 2018,
+        precision: "year",
+        basis: "user_stated",
+      });
+    }
+    for (const raw of ["around 2015", "大约2015年", "2015年頃", "vers 2015", "hacia 2015"]) {
+      expect(honestTime(raw)).toMatchObject({
+        originalText: raw,
+        startYear: 2015,
+        endYear: 2015,
+        precision: "year",
+      });
+    }
+    expect(honestTime("circa 1998")).toMatchObject({ startYear: 1998, endYear: 1998, precision: "year" });
+    expect(honestTime("c. 2004")).toMatchObject({ startYear: 2004, endYear: 2004, precision: "year" });
+    expect(honestTime("1995-2002")).toMatchObject({ startYear: 1995, endYear: 2002, precision: "year" });
+    expect(honestTime("2010\u20132014")).toMatchObject({ startYear: 2010, endYear: 2014, precision: "year" });
+    expect(honestTime("2010 to 2014")).toMatchObject({ startYear: 2010, endYear: 2014, precision: "year" });
+    expect(honestTime("2010年から2014年")).toMatchObject({ startYear: 2010, endYear: 2014, precision: "year" });
+    expect(honestTime("de 2010 à 2014")).toMatchObject({ startYear: 2010, endYear: 2014, precision: "year" });
+    expect(honestTime("2014-2010")?.precision).toBe("unknown");
+  });
+
+  it("parses decades across all 5 languages", () => {
+    for (const raw of ["the 90s", "1990s", "90年代", "1990年代", "los 90", "les années 90"]) {
+      expect(honestTime(raw)).toMatchObject({
+        originalText: raw,
+        startYear: 1990,
+        endYear: 1999,
+        precision: "decade",
+      });
+    }
+    expect(honestTime("2000s")).toMatchObject({ startYear: 2000, endYear: 2009, precision: "decade" });
+  });
+
+  it("parses seasons + year in all 5 languages", () => {
+    const cases: Array<[string, NonNullable<ReturnType<typeof honestTime>>["season"]]> = [
+      ["spring 2018", "spring"],
+      ["summer 2018", "summer"],
+      ["autumn 2018", "autumn"],
+      ["fall 2018", "autumn"],
+      ["winter 2018", "winter"],
+      ["2018年春", "spring"],
+      ["2018年夏", "summer"],
+      ["2018年秋", "autumn"],
+      ["2018年冬", "winter"],
+      ["2018年の春", "spring"],
+      ["2018年の夏", "summer"],
+      ["2018年の秋", "autumn"],
+      ["2018年の冬", "winter"],
+      ["primavera 2018", "spring"],
+      ["verano 2018", "summer"],
+      ["otoño 2018", "autumn"],
+      ["invierno 2018", "winter"],
+      ["printemps 2018", "spring"],
+      ["été 2018", "summer"],
+      ["automne 2018", "autumn"],
+      ["hiver 2018", "winter"],
+    ];
+    for (const [raw, season] of cases) {
+      expect(honestTime(raw)).toMatchObject({
+        originalText: raw,
+        startYear: 2018,
+        endYear: 2018,
+        season,
+        month: null,
+        precision: "season",
+      });
+    }
+  });
+
+  it("parses month + year and validates exact calendar dates", () => {
+    for (const raw of ["May 2019", "2019-05", "2019年5月", "mayo 2019", "mai 2019"]) {
+      expect(honestTime(raw)).toMatchObject({
+        originalText: raw,
+        startYear: 2019,
+        endYear: 2019,
+        month: 5,
+        day: null,
+        precision: "month",
+      });
+    }
+    expect(honestTime("février 2020")).toMatchObject({ startYear: 2020, month: 2, precision: "month" });
+    expect(honestTime("2019-05-14")).toMatchObject({
+      originalText: "2019-05-14",
+      startYear: 2019,
+      endYear: 2019,
+      month: 5,
+      day: 14,
+      precision: "day",
+    });
+    expect(honestTime("2024-02-29")).toMatchObject({
+      startYear: 2024,
+      month: 2,
+      day: 29,
+      precision: "day",
+    });
+    expect(honestTime("2026-02-29")).toMatchObject({
+      originalText: "2026-02-29",
+      startYear: null,
+      endYear: null,
+      precision: "unknown",
+    });
+    expect(honestTime("2019-13")?.precision).toBe("unknown");
+    expect(honestTime("2019年13月")?.precision).toBe("unknown");
+  });
+
+  it("keeps poetic and unparseable times honest without fabricating numbers", () => {
+    expect(honestTime("   ")).toBeNull();
+    for (const raw of ["childhood", "last Tuesday", "小时候", "子どもの頃", "en mi infancia"]) {
+      expect(honestTime(raw)).toEqual({
+        originalText: raw,
+        startYear: null,
+        endYear: null,
+        precision: "unknown",
+        basis: "user_stated",
+      });
+    }
+  });
+});

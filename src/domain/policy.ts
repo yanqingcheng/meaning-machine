@@ -75,9 +75,127 @@ export function slices(count: number, width: number, height: number) {
     };
   });
 }
+const monthMap: Record<string, number> = {
+  january: 1,
+  jan: 1,
+  february: 2,
+  feb: 2,
+  march: 3,
+  mar: 3,
+  april: 4,
+  apr: 4,
+  may: 5,
+  june: 6,
+  jun: 6,
+  july: 7,
+  jul: 7,
+  august: 8,
+  aug: 8,
+  september: 9,
+  sep: 9,
+  sept: 9,
+  october: 10,
+  oct: 10,
+  november: 11,
+  nov: 11,
+  december: 12,
+  dec: 12,
+  enero: 1,
+  ene: 1,
+  febrero: 2,
+  marzo: 3,
+  abril: 4,
+  abr: 4,
+  mayo: 5,
+  junio: 6,
+  julio: 7,
+  agosto: 8,
+  ago: 8,
+  septiembre: 9,
+  setiembre: 9,
+  octubre: 10,
+  noviembre: 11,
+  diciembre: 12,
+  dic: 12,
+  janvier: 1,
+  janv: 1,
+  fevrier: 2,
+  fevr: 2,
+  mars: 3,
+  avril: 4,
+  avr: 4,
+  mai: 5,
+  juin: 6,
+  juillet: 7,
+  juil: 7,
+  aout: 8,
+  septembre: 9,
+  octobre: 10,
+  novembre: 11,
+  decembre: 12,
+};
+
+const seasonMap: Record<string, NonNullable<HonestTime["season"]>> = {
+  spring: "spring",
+  summer: "summer",
+  autumn: "autumn",
+  fall: "autumn",
+  winter: "winter",
+  primavera: "spring",
+  verano: "summer",
+  otono: "autumn",
+  invierno: "winter",
+  printemps: "spring",
+  ete: "summer",
+  automne: "autumn",
+  hiver: "winter",
+  春: "spring",
+  春天: "spring",
+  春季: "spring",
+  夏: "summer",
+  夏天: "summer",
+  夏季: "summer",
+  秋: "autumn",
+  秋天: "autumn",
+  秋季: "autumn",
+  冬: "winter",
+  冬天: "winter",
+  冬季: "winter",
+};
+
+function normalizeTime(raw: string): string {
+  return raw
+    .trim()
+    .replace(/[\uFF10-\uFF19]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/[\uFF0D\u2212]/g, "-")
+    .replace(/\uFF0F/g, "/")
+    .replace(/\u3000/g, " ")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+function foldAccents(text: string): string {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+function validYear(y: number): boolean {
+  return Number.isInteger(y) && y >= 1000 && y <= 2100;
+}
+
+function validDate(y: number, m: number, d: number): boolean {
+  return validYear(y) && m >= 1 && m <= 12 && d >= 1 && d <= new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
+function decadeStart(digits: string): number | null {
+  const n = Number(digits);
+  const start = digits.length === 4 ? n : n <= 20 ? 2000 + n : 1900 + n;
+  return validYear(start) && start % 10 === 0 ? start : null;
+}
+
 export function honestTime(originalText: string): HonestTime | null {
-  const text = originalText.trim().toLowerCase();
+  const text = normalizeTime(originalText);
   if (!text) return null;
+  const folded = foldAccents(text);
   const base: HonestTime = {
     originalText,
     precision: "unknown",
@@ -85,32 +203,169 @@ export function honestTime(originalText: string): HonestTime | null {
     startYear: null,
     endYear: null,
   };
-  const decade = /^(?:the )?(\d{2}|\d{4})['’]?s$/.exec(text);
-  if (decade) {
-    const n = Number(decade[1]),
-      startYear = decade[1].length === 4 ? n : n <= 20 ? 2000 + n : 1900 + n;
-    if (startYear % 10 === 0) return { ...base, startYear, endYear: startYear + 9, precision: "decade" };
+
+  // 1. Exact calendar dates (ISO YYYY-MM-DD, YYYY/MM/DD, CJK YYYY年M月D日)
+  const isoDay = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(folded);
+  if (isoDay) {
+    const y = +isoDay[1],
+      m = +isoDay[2],
+      d = +isoDay[3];
+    if (!validDate(y, m, d)) return base;
+    return { ...base, startYear: y, endYear: y, month: m, day: d, season: null, precision: "day" };
   }
-  const parts = /^(?:(spring|summer|autumn|winter) )?(\d{4})(?:-(\d\d)(?:-(\d\d))?)?$/.exec(text);
-  if (!parts) return base;
-  const [, season, year, m, d] = parts;
-  if (
-    m &&
-    (season ||
-      +m < 1 ||
-      +m > 12 ||
-      (d && (+d < 1 || +d > new Date(Date.UTC(+year, +m, 0)).getUTCDate())))
-  )
-    return base;
-  return {
-    ...base,
-    startYear: +year,
-    endYear: +year,
-    month: m ? +m : null,
-    day: d ? +d : null,
-    season: (season || null) as HonestTime["season"],
-    precision: season ? "season" : d ? "day" : m ? "month" : "year",
-  };
+  const cjkDay =
+    /^(?:大约|大概|约|約)?\s*(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日(?:\s*(?:左右|前后|前後|頃|ごろ))?$/.exec(
+      text,
+    );
+  if (cjkDay) {
+    const y = +cjkDay[1],
+      m = +cjkDay[2],
+      d = +cjkDay[3];
+    if (!validDate(y, m, d)) return base;
+    return { ...base, startYear: y, endYear: y, month: m, day: d, season: null, precision: "day" };
+  }
+
+  // 2. Month + Year (ISO YYYY-MM, CJK YYYY年M月, EN/ES/FR month names)
+  const isoMonth = /^(\d{4})[-/](\d{1,2})$/.exec(folded);
+  if (isoMonth) {
+    const y = +isoMonth[1],
+      m = +isoMonth[2];
+    if (!validYear(y) || m < 1 || m > 12) return base;
+    return { ...base, startYear: y, endYear: y, month: m, day: null, season: null, precision: "month" };
+  }
+  const cjkMonth =
+    /^(?:大约|大概|约|約)?\s*(\d{4})\s*年\s*(\d{1,2})\s*月(?:\s*(?:左右|前后|前後|頃|ごろ|くらい|ぐらい))?$/.exec(
+      text,
+    );
+  if (cjkMonth) {
+    const y = +cjkMonth[1],
+      m = +cjkMonth[2];
+    if (!validYear(y) || m < 1 || m > 12) return base;
+    return { ...base, startYear: y, endYear: y, month: m, day: null, season: null, precision: "month" };
+  }
+  const westernMonthFirst =
+    /^(?:(?:around|about|circa|ca?\.?|vers|environ|hacia|sobre|in|en)\s+)?([a-z]+)\.?(?:,|\s+(?:de|of|in))?\s+(\d{4})$/.exec(
+      folded,
+    );
+  if (westernMonthFirst && monthMap[westernMonthFirst[1]]) {
+    const y = +westernMonthFirst[2];
+    if (validYear(y))
+      return {
+        ...base,
+        startYear: y,
+        endYear: y,
+        month: monthMap[westernMonthFirst[1]],
+        day: null,
+        season: null,
+        precision: "month",
+      };
+  }
+  const westernYearMonth = /^(\d{4})\s+([a-z]+)\.?$/.exec(folded);
+  if (westernYearMonth && monthMap[westernYearMonth[2]]) {
+    const y = +westernYearMonth[1];
+    if (validYear(y))
+      return {
+        ...base,
+        startYear: y,
+        endYear: y,
+        month: monthMap[westernYearMonth[2]],
+        day: null,
+        season: null,
+        precision: "month",
+      };
+  }
+
+  // 3. Season + Year (all 5 languages)
+  const westernSeasonFirst =
+    /^(?:(?:around|about|circa|ca?\.?|vers|environ|hacia|sobre|in|en|au|al)\s+)?(?:(?:le|la|el)\s+|l['’]\s*)?([a-z]+)(?:,|\s+(?:de|du|of|in))?\s+(\d{4})$/.exec(
+      folded,
+    );
+  if (westernSeasonFirst && seasonMap[westernSeasonFirst[1]]) {
+    const y = +westernSeasonFirst[2];
+    if (validYear(y))
+      return {
+        ...base,
+        startYear: y,
+        endYear: y,
+        month: null,
+        day: null,
+        season: seasonMap[westernSeasonFirst[1]],
+        precision: "season",
+      };
+  }
+  const westernYearSeason = /^(\d{4})\s+([a-z]+)$/.exec(folded);
+  if (westernYearSeason && seasonMap[westernYearSeason[2]]) {
+    const y = +westernYearSeason[1];
+    if (validYear(y))
+      return {
+        ...base,
+        startYear: y,
+        endYear: y,
+        month: null,
+        day: null,
+        season: seasonMap[westernYearSeason[2]],
+        precision: "season",
+      };
+  }
+  const cjkSeason =
+    /^(?:大约|大概|约|約)?\s*(\d{4})\s*年\s*(?:的|の)?\s*(春天|春季|春|夏天|夏季|夏|秋天|秋季|秋|冬天|冬季|冬)(?:\s*(?:左右|前后|前後|頃|ごろ|くらい|ぐらい))?$/.exec(
+      text,
+    );
+  if (cjkSeason) {
+    const y = +cjkSeason[1],
+      season = seasonMap[cjkSeason[2]];
+    if (validYear(y) && season)
+      return { ...base, startYear: y, endYear: y, month: null, day: null, season, precision: "season" };
+  }
+
+  // 4. Decades (all 5 languages)
+  const decadeMatch =
+    /^(?:(?:in|around|circa|ca?\.?)\s+)?(?:(?:early|mid|late)[-\s]+)?(?:the\s+)?(\d{2}|\d{4})['’]?s$/.exec(
+      folded,
+    ) ??
+    /^(?:大约|大概|约|約|上世纪)?\s*(\d{2}|\d{4})\s*年代(?:\s*(?:初|中|末|前半|後半|左右|頃|ごろ))?$/.exec(
+      text,
+    ) ??
+    /^(?:(?:en|hacia)\s+)?(?:los\s+anos|los|anos)\s+(\d{2}|\d{4})s?$/.exec(folded) ??
+    /^(?:(?:dans|vers)\s+)?(?:les\s+)?annees\s+(\d{2}|\d{4})$/.exec(folded);
+  if (decadeMatch) {
+    const startYear = decadeStart(decadeMatch[1]);
+    if (startYear !== null)
+      return { ...base, startYear, endYear: startYear + 9, precision: "decade" };
+  }
+
+  // 5. Year ranges (1995-2002, 2010–2014, 2010 to 2014, CJK/ES/FR ranges)
+  const range =
+    /^(?:(?:between|from|entre|de|desde|大约|大概|约|約)\s+)?(\d{4})\s*(?:年)?(?:\s*[-~\u2013\uFF5E]\s*|\s*(?:到|至|から)\s*|\s+(?:to|and|a|et|y)\s+)(\d{4})\s*(?:年)?(?:\s*(?:左右|前后|前後|頃|ごろ))?$/.exec(
+      folded,
+    );
+  if (range) {
+    const startYear = +range[1],
+      endYear = +range[2];
+    if (validYear(startYear) && validYear(endYear) && startYear <= endYear)
+      return {
+        ...base,
+        startYear,
+        endYear,
+        month: null,
+        day: null,
+        season: null,
+        precision: "year",
+      };
+  }
+
+  // 6. Exact or approximate single year (all 5 languages)
+  const year =
+    /^(?:(?:around|about|circa|in|en|vers|environ|autour de|hacia|alrededor de|cerca de|sobre|aprox\.?|aproximadamente|ca?)\s+|(?:ca?\.|~|大约|大概|约|約)\s*)?(\d{4})\s*(?:年)?(?:\s*(?:左右|前后|前後|頃|ごろ|くらい|ぐらい))?$/.exec(
+      folded,
+    );
+  if (year) {
+    const y = +year[1];
+    if (validYear(y))
+      return { ...base, startYear: y, endYear: y, month: null, day: null, season: null, precision: "year" };
+  }
+
+  return base;
 }
 export const limits: Record<EntryKind, number> = { ideal: 2, memory: 1, wish_2027: 1 };
 export function project(

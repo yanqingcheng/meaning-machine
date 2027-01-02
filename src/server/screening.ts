@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { locales, type Bundle, type ReviewState } from "../domain/model";
 import { transition } from "../domain/policy";
-import { generate, isMock } from "./gemini";
+import { embed, generate, isMock } from "./gemini";
 import { config, Failure, load, save, store, ensure } from "./store";
 import { notify, recordFailure } from "./auth";
 import { read } from "./media";
@@ -86,6 +86,28 @@ export async function screen(id: string) {
     });
     save(tx, fresh);
   });
+  for (const e of entries) {
+    if (!e.rawText?.trim()) continue;
+    try {
+      const vector = await embed(e.rawText);
+      if (!vector?.length) continue;
+      const interpId = e.id + "_embedding_v1";
+      await store.atomic(async (tx) => {
+        if (!(await tx.get("entries", e.id))) return;
+        tx.put("interpretations", interpId, {
+          id: interpId,
+          ownerUid: b.contribution.ownerUid,
+          entryId: e.id,
+          version: "embedding-v1",
+          model: "gemini-embedding-2",
+          createdAt: Date.now(),
+          vector,
+        });
+      });
+    } catch {
+      // Best-effort additive interpretation; never blocks screening or review.
+    }
+  }
   await notify("pending_review", id);
 }
 export async function processQueue() {

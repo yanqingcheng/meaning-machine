@@ -513,3 +513,205 @@ it("keeps emergency stops independent of stale forms, budgets, BYOK and withdraw
     await store.atomic(async (tx) => tx.put("config", "runtime", baseline.config));
   }
 });
+
+it("manages personal threads, handleWithCare, private edits, and additive embeddings without leaking", async () => {
+  const token = demoToken(),
+    stranger = demoToken();
+  const uid = token.split(".")[0];
+  await api("session", { age: true, lang: "en", code: "", source: "direct" }, token);
+  await api("session", { age: true, lang: "en", code: "", source: "direct" }, stranger);
+
+  let b: Bundle = await api(
+    "draft",
+    {
+      lang: "en",
+      items: [
+        { slot: "ideal", text: "Warm morning tea on the porch.", where: "Kyoto, Japan", when: "" },
+        { slot: "memory0", text: "Rain on cedar eaves.", where: "Osaka, Japan", when: "2018年夏" },
+      ],
+    },
+    token,
+  );
+  const id = b.contribution.id;
+  const idealId = b.entries[0].id;
+  const memoryId = b.entries[1].id;
+
+  // Private standalone memory can edit words, coarse place, multilingual time, and personal metadata
+  const later: Bundle = await api(
+    "me/memories",
+    { lang: "en", items: [{ slot: "memory0", text: "First draft note", where: "", when: "" }] },
+    token,
+  );
+  const privateEntryId = later.entries[0].id;
+  const updatedPrivate = await api(
+    "me/entry",
+    {
+      entryId: privateEntryId,
+      rawText: "Updated cedar rain note",
+      where: "Oaxaca, Mexico",
+      when: "les années 90",
+      userThreads: ["  Mornings  ", "mornings", "Craft"],
+      handleWithCare: true,
+    },
+    token,
+    "PATCH",
+  );
+  expect(updatedPrivate.entry.rawText).toBe("Updated cedar rain note");
+  expect(updatedPrivate.entry.place).toMatchObject({
+    publicLabel: "Oaxaca, Mexico",
+    countryCode: "MX",
+    precision: "city",
+  });
+  expect(updatedPrivate.entry.time).toMatchObject({
+    originalText: "les années 90",
+    startYear: 1990,
+    endYear: 1999,
+    precision: "decade",
+  });
+  expect(updatedPrivate.entry.personal).toEqual({
+    userThreads: ["Mornings", "Craft"],
+    handleWithCare: true,
+  });
+  // INV-4: original interview transcript stays untouched
+  expect(updatedPrivate.entry.interviewTranscript.at(-1)?.text).toBe("First draft note");
+
+  // Rejects stranger edits, invalid places, empty text without media, and overlong/excess threads
+  await expect(
+    api("me/entry", { entryId: privateEntryId, handleWithCare: false }, stranger, "PATCH"),
+  ).rejects.toThrow("404");
+  await expect(
+    api("me/entry", { entryId: privateEntryId, where: "123 Main St" }, token, "PATCH"),
+  ).rejects.toThrow("400");
+  await expect(
+    api("me/entry", { entryId: privateEntryId, rawText: "   " }, token, "PATCH"),
+  ).rejects.toThrow("400");
+  await expect(
+    api(
+      "me/entry",
+      { entryId: privateEntryId, userThreads: ["1", "2", "3", "4", "5", "6", "7", "8", "9"] },
+      token,
+      "PATCH",
+    ),
+  ).rejects.toThrow("400");
+  await expect(
+    api("me/entry", { entryId: privateEntryId, userThreads: ["x".repeat(33)] }, token, "PATCH"),
+  ).rejects.toThrow("400");
+
+  // Paint, submit, screen (creating additive embeddings), and approve the bundle
+  for (const kind of ["card", "sheet"])
+    b = await api("paint", { id, revision: b.contribution.revision, kind, idempotencyKey: kind }, token);
+  b = await api(
+    "submit",
+    {
+      id,
+      revision: b.contribution.revision,
+      public: true,
+      rights: true,
+      name: "",
+      sprites: [idealId, memoryId],
+      photos: [],
+      cardOK: true,
+      includeCard: false,
+    },
+    token,
+  );
+  // Content edits blocked while pending_screening
+  await expect(
+    api("me/entry", { entryId: idealId, rawText: "Tampered" }, token, "PATCH"),
+  ).rejects.toThrow("409");
+
+  const review = "admin/review/" + id;
+  await api(review, { action: "screen", revision: b.contribution.revision, holdPhoto: false });
+
+  // Verify additive embedding docs created in interpretations collection
+  const interps = await store.list("interpretations", "ownerUid", uid);
+  expect(interps).toHaveLength(2);
+  expect(interps.find((x) => x.entryId === idealId)).toMatchObject({
+    ownerUid: uid,
+    entryId: idealId,
+    model: "gemini-embedding-2",
+    version: "embedding-v1",
+    vector: ["Warm morning tea on the porch.".length],
+  });
+
+  // Approve and verify personal metadata works on approved/public entries without leaking
+  const fresh = await store.atomic((tx) => load(tx, id));
+  await api(review, { action: "approved", revision: fresh.contribution.revision, holdPhoto: false });
+  await expect(
+    api("me/entry", { entryId: idealId, rawText: "Edited after publish" }, token, "PATCH"),
+  ).rejects.toThrow("409");
+  await expect(
+    api("me/entry", { entryId: idealId, where: "Tokyo, Japan" }, token, "PATCH"),
+  ).rejects.toThrow("409");
+
+  const patchedPublic = await api(
+    "me/entry",
+    { entryId: idealId, userThreads: ["quiet-ritual"], handleWithCare: true },
+    token,
+    "PATCH",
+  );
+  expect(patchedPublic.entry.personal).toEqual({
+    userThreads: ["quiet-ritual"],
+    handleWithCare: true,
+  });
+
+  const pubDoc = await store.get("public_entries", b.entries[0].publicId);
+  expect(pubDoc).toBeTruthy();
+  const snap: PublicAtlasPin[] = await api("atlas/snapshot");
+  for (const leak of ["quiet-ritual", "handleWithCare", "userThreads", "personal", "embedding-v1"]) {
+    expect(JSON.stringify(pubDoc)).not.toContain(leak);
+    expect(JSON.stringify(snap)).not.toContain(leak);
+  }
+
+  // Verify an embed() failure never blocks screening
+  const gemini = await import("./gemini");
+  const embedSpy = vi.spyOn(gemini, "embed").mockRejectedValueOnce(new Error("Embedding down"));
+  try {
+    const b2: Bundle = await api(
+      "draft",
+      {
+        lang: "en",
+        items: [
+          { slot: "ideal", text: "Evening walk.", where: "", when: "" },
+          { slot: "memory0", text: "Fireflies.", where: "", when: "" },
+        ],
+      },
+      stranger,
+    );
+    let s2 = b2;
+    for (const kind of ["card", "sheet"])
+      s2 = await api(
+        "paint",
+        { id: s2.contribution.id, revision: s2.contribution.revision, kind, idempotencyKey: kind },
+        stranger,
+      );
+    s2 = await api(
+      "submit",
+      {
+        id: s2.contribution.id,
+        revision: s2.contribution.revision,
+        public: true,
+        rights: true,
+        name: "",
+        sprites: [s2.entries[0].id],
+        photos: [],
+        cardOK: false,
+        includeCard: false,
+      },
+      stranger,
+    );
+    await api("admin/review/" + s2.contribution.id, {
+      action: "screen",
+      revision: s2.contribution.revision,
+      holdPhoto: false,
+    });
+    const loaded2 = await store.atomic((tx) => load(tx, s2.contribution.id));
+    expect(loaded2.contribution.phase).toBe("pending_review");
+  } finally {
+    embedSpy.mockRestore();
+  }
+
+  // Full cascade delete purges interpretations too
+  await api("me/account", undefined, token, "DELETE");
+  expect(await store.list("interpretations", "ownerUid", uid)).toEqual([]);
+});
