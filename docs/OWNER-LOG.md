@@ -468,3 +468,17 @@ Conventions:
 
 
 
+
+
+---
+
+## 2027-01-02 - Dynamic Hand-Drawn Aesthetic, Content-Coloured Spinning Globe, P3 Personal Page, and Prompt Emphasis
+
+`[Editorial: Context - After reviewing Round 1 (A1-A3, P1-P2, C1-C2) and Round 2 (B1-B3, P3, C3) UI mockups, Qing directed the visual style toward a more dynamic, artistic, hand-drawn feel where countries take colour from the contributions on them, locked a spinning globe (to avoid centering any geography, with future/dynamic subdivisions of large countries in mind and smooth front-hemisphere sprite handling), approved P3 for the personal page, and asked for stronger emphasis on the prompt in the contribution flow.]`
+
+> could we make it..... more dynamic, more artistic and more hand drawn? could countries like take colour from the content on them?
+
+> I think it has to be a globe, to avoid centering any geography, maybe we could even have subdivisions of large countries like I do for the textiles map dynamically as we get more entries - but you probably can't do the labelled sprites in the back like that and still have the globe spin super smoothly.
+>
+> the p3 is lovely
+> can we have a bit more... emphasis on the prompt in the flow?
