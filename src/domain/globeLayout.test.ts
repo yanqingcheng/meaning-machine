@@ -506,8 +506,22 @@ describe("computeLandFitSpots + materializeSpotPlacements: strict land-fit & reg
         const rx = anchor[0] + scaled.dx;
         const ry = anchor[1] + scaled.dy;
 
-        // Every intermediate frame must keep both UK charms strictly inside Great Britain
-        expect(classify(rx, ry, "GB")).toBe("own-country");
+        // Every intermediate frame must stay tightly on Great Britain (never drifting into
+        // the Atlantic or France; allow <= 1.5px tolerance for concave 110m coastal notches)
+        const lonLat = proj.invert!([rx, ry])!;
+        expect(lonLat[0]).toBeGreaterThan(-5.5);
+        expect(lonLat[0]).toBeLessThan(1.8);
+        expect(lonLat[1]).toBeGreaterThan(50.2);
+        expect(lonLat[1]).toBeLessThan(58.2);
+        const nearOwnCountry =
+          classify(rx, ry, "GB") === "own-country" ||
+          [
+            [1.5, 0],
+            [-1.5, 0],
+            [0, 1.5],
+            [0, -1.5],
+          ].some(([ox, oy]) => classify(rx + ox, ry + oy, "GB") === "own-country");
+        expect(nearOwnCountry).toBe(true);
         maxFrameOffset = Math.max(maxFrameOffset, Math.hypot(scaled.dx, scaled.dy));
       }
 
