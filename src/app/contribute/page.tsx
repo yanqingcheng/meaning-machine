@@ -1,11 +1,22 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { inviteCode } from "../../domain/invite";
-import type { EntryKind, SiteLocale } from "../../domain/model";
+import type { EntryKind, Phase, SiteLocale } from "../../domain/model";
 import { limits } from "../../domain/policy";
 import { anchors, controls } from "../../domain/words";
 import { Artwork, Check } from "../artwork";
-import { Footer, Header, api, hasSession, session, useLanguage, useTask, type View } from "../client";
+import {
+  Footer,
+  Header,
+  RequestError,
+  api,
+  hasSession,
+  session,
+  useLanguage,
+  useTask,
+  type PageData,
+  type View,
+} from "../client";
 import { BotanicalCorner, GouacheSwatch, InkRule, PebbleProgress } from "../ui/HandDrawn";
 import { PhotoField } from "../ui/PhotoField";
 import { PlacePicker } from "../ui/PlacePicker";
@@ -17,8 +28,10 @@ import s from "./contribute.module.css";
 const DRAFT_STORAGE_KEY = "mm_draft_v1";
 const MEMORY_SLOTS = ["memory0", "memory1", "memory2", "memory3"] as const;
 const VALID_SLOTS = new Set<string>(["ideal", ...MEMORY_SLOTS, "wish_2027"]);
+const RESUMABLE_PHASES = new Set<Phase>(["draft", "prompts_ready", "art_painted"]);
 
 type Item = {
+  uid: string;
   slot: string;
   text: string;
   when: string;
@@ -31,8 +44,10 @@ type Item = {
 };
 
 type SavedDraft = {
+  ownerKey?: string;
+  contributionId?: string;
   step: number;
-  items: Array<Omit<Item, "url">>;
+  items: Array<Omit<Item, "url" | "uid">>;
   code: string;
   activeMemorySlot?: string;
 };
@@ -42,6 +57,7 @@ type ContributeCopy = {
   changeInvite: string;
   removeMemory: string;
   photoSavedNote: string;
+  photoUploadWait: string;
 };
 
 const contributeCopy: Record<SiteLocale, ContributeCopy> = {
@@ -50,34 +66,46 @@ const contributeCopy: Record<SiteLocale, ContributeCopy> = {
     changeInvite: "Change",
     removeMemory: "Remove",
     photoSavedNote: "Your uploaded photo is attached. Choose a new file to replace it, or remove it.",
+    photoUploadWait: "Waiting for your photo upload to finish before continuing...",
   },
   "zh-Hans": {
     inviteReady: "邀请已就绪",
     changeInvite: "更换",
     removeMemory: "移除",
     photoSavedNote: "已附上之前上传的照片。你可以选择新图片替换，或将其移除。",
+    photoUploadWait: "请等待照片上传完成后再继续...",
   },
   es: {
     inviteReady: "Invitación lista",
     changeInvite: "Cambiar",
     removeMemory: "Quitar",
     photoSavedNote: "Tu foto subida sigue adjunta. Elige otro archivo para cambiarla o quítala.",
+    photoUploadWait: "Esperando a que termine de subir tu foto antes de continuar...",
   },
   ja: {
     inviteReady: "招待を確認しました",
     changeInvite: "変更",
     removeMemory: "削除",
     photoSavedNote: "アップロード済みの写真が添付されています。差し替えや削除もできます。",
+    photoUploadWait: "写真のアップロードが終わってから次へ進めます...",
   },
   fr: {
     inviteReady: "Invitation prête",
     changeInvite: "Modifier",
     removeMemory: "Retirer",
     photoSavedNote: "Votre photo importée reste jointe. Choisissez un autre fichier pour la remplacer ou retirez-la.",
+    photoUploadWait: "Attendez la fin de l’envoi de votre photo avant de continuer...",
   },
 };
 
-const blank = (slot: string): Item => ({ slot, text: "", when: "", where: "", answers: [] });
+const blank = (slot: string): Item => ({
+  uid: crypto.randomUUID(),
+  slot,
+  text: "",
+  when: "",
+  where: "",
+  answers: [],
+});
 
 const defaultItems = (): Item[] => [blank("ideal"), blank("memory0"), blank("wish_2027")];
 
@@ -112,7 +140,7 @@ function parseSavedDraft(raw: string | null): SavedDraft | null {
     const parsed = JSON.parse(raw) as Partial<SavedDraft>;
     if (typeof parsed !== "object" || !parsed || !Array.isArray(parsed.items)) return null;
     const seen = new Set<string>();
-    const items: Array<Omit<Item, "url">> = [];
+    const items: Array<Omit<Item, "url" | "uid">> = [];
     for (const entry of parsed.items) {
       if (!entry || typeof entry !== "object" || typeof entry.slot !== "string") continue;
       if (!VALID_SLOTS.has(entry.slot) || seen.has(entry.slot)) continue;
@@ -130,14 +158,26 @@ function parseSavedDraft(raw: string | null): SavedDraft | null {
         reply: typeof entry.reply === "string" && entry.reply ? entry.reply : undefined,
       });
     }
-    if (!seen.has("ideal")) items.unshift(blank("ideal"));
-    if (!items.some((x) => x.slot.startsWith("memory"))) items.splice(1, 0, blank("memory0"));
-    if (!seen.has("wish_2027")) items.push(blank("wish_2027"));
+    const emptySlot = (slot: string): Omit<Item, "url" | "uid"> => ({
+      slot,
+      text: "",
+      when: "",
+      where: "",
+      answers: [],
+    });
+    if (!seen.has("ideal")) items.unshift(emptySlot("ideal"));
+    if (!items.some((x) => x.slot.startsWith("memory"))) items.splice(1, 0, emptySlot("memory0"));
+    if (!seen.has("wish_2027")) items.push(emptySlot("wish_2027"));
     const step =
       typeof parsed.step === "number" && Number.isInteger(parsed.step)
-        ? Math.max(0, Math.min(4, parsed.step))
+        ? Math.max(0, Math.min(5, parsed.step))
         : 0;
     return {
+      ownerKey: typeof parsed.ownerKey === "string" && parsed.ownerKey ? parsed.ownerKey : undefined,
+      contributionId:
+        typeof parsed.contributionId === "string" && parsed.contributionId
+          ? parsed.contributionId
+          : undefined,
       step,
       items,
       code: typeof parsed.code === "string" ? parsed.code : "",
@@ -149,6 +189,21 @@ function parseSavedDraft(raw: string | null): SavedDraft | null {
   }
 }
 
+function hydrateItems(savedItems: Array<Omit<Item, "url" | "uid">>): Item[] {
+  return savedItems.map((entry) => ({
+    ...entry,
+    uid: crypto.randomUUID(),
+  }));
+}
+
+function clearSavedDraft() {
+  try {
+    sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors cleanly.
+  }
+}
+
 function nextMemorySlot(items: Item[]): string | null {
   const used = new Set(items.map((i) => i.slot));
   return MEMORY_SLOTS.find((slot) => !used.has(slot)) ?? null;
@@ -156,7 +211,7 @@ function nextMemorySlot(items: Item[]): string | null {
 
 export default function Contribute() {
   const { lang, w, u, picker } = useLanguage();
-  const { run, busy, notice } = useTask();
+  const { run, busy, error, clearError } = useTask();
   const c4 = contributeCopy[lang];
   const ctrl = controls[lang];
 
@@ -164,6 +219,8 @@ export default function Contribute() {
   const [items, setItems] = useState<Item[]>(defaultItems);
   const [activeMemorySlot, setActiveMemorySlot] = useState<string>("memory0");
   const [view, show] = useState<View | null>(null);
+  const [ownerKey, setOwnerKey] = useState<string | null>(null);
+  const [contributionId, setContributionId] = useState<string | null>(null);
   const [age, confirm] = useState(false);
   const [code, enter] = useState("");
   const [inviteFromUrl, setInviteFromUrl] = useState(false);
@@ -175,9 +232,13 @@ export default function Contribute() {
   const [askError, setAskError] = useState<Record<string, string>>({});
   const [pendingAdvance, setPendingAdvance] = useState<number | null>(null);
   const pendingAdvanceRef = useRef<{ from: number; to: number } | null>(null);
-  const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
+  const [uploadingIds, setUploadingIds] = useState<Set<string>>(() => new Set());
+  const uploadSeqRef = useRef<Record<string, number>>({});
   const [photoError, setPhotoError] = useState<Record<string, string>>({});
 
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const prevNavStepRef = useRef<number>(0);
+  const hasActiveUploadsRef = useRef(false);
   const hydratedRef = useRef(false);
   const recorded = useRef(new Set<string>());
 
@@ -191,6 +252,12 @@ export default function Contribute() {
 
   useEffect(() => {
     const urlInvite = inviteCode(location.href, location.origin);
+    if (urlInvite) {
+      enter(urlInvite);
+      setInviteFromUrl(true);
+      setEditingInvite(false);
+    }
+
     let saved: SavedDraft | null = null;
     try {
       saved = parseSavedDraft(sessionStorage.getItem(DRAFT_STORAGE_KEY));
@@ -198,42 +265,69 @@ export default function Contribute() {
       saved = null;
     }
 
-    if (saved) {
-      setItems(saved.items);
-      const memories = saved.items.filter((x) => x.slot.startsWith("memory"));
-      if (saved.activeMemorySlot && memories.some((m) => m.slot === saved.activeMemorySlot)) {
-        setActiveMemorySlot(saved.activeMemorySlot);
-      } else if (memories[0]) {
-        setActiveMemorySlot(memories[0].slot);
-      }
-    }
-
-    if (urlInvite) {
-      enter(urlInvite);
-      setInviteFromUrl(true);
-      setEditingInvite(false);
-    } else if (saved?.code) {
-      enter(saved.code);
-    }
-
-    hydratedRef.current = true;
-
     void run(async () => {
       const [sInfo, active] = await Promise.all([session(), hasSession().catch(() => false)]);
       gate(sInfo.mode);
-      if (saved && saved.step >= 1 && active) {
-        go(saved.step);
+
+      let meData: PageData | null = null;
+      if (active) {
+        meData = await api<PageData>("me").catch((err) => {
+          if (err instanceof RequestError && err.status === 404) return null;
+          throw err;
+        });
       }
+
+      const currentOwnerKey = meData?.user.uid ?? null;
+      setOwnerKey(currentOwnerKey);
+
+      if (saved) {
+        if (!currentOwnerKey || !saved.ownerKey || saved.ownerKey !== currentOwnerKey) {
+          clearSavedDraft();
+        } else if (saved.contributionId) {
+          const savedContributionId = saved.contributionId;
+          const bundle = meData?.bundles.find(
+            (b) =>
+              b.contribution.id === savedContributionId &&
+              RESUMABLE_PHASES.has(b.contribution.phase),
+          );
+          if (bundle) {
+            setContributionId(bundle.contribution.id);
+            show(bundle);
+            go(5);
+          } else {
+            clearSavedDraft();
+          }
+        } else {
+          const restored = hydrateItems(saved.items);
+          setItems(restored);
+          const memories = restored.filter((x) => x.slot.startsWith("memory"));
+          if (saved.activeMemorySlot && memories.some((m) => m.slot === saved.activeMemorySlot)) {
+            setActiveMemorySlot(saved.activeMemorySlot);
+          } else if (memories[0]) {
+            setActiveMemorySlot(memories[0].slot);
+          }
+          if (!urlInvite && saved.code) {
+            enter(saved.code);
+          }
+          if (saved.step >= 1) {
+            go(Math.min(4, saved.step));
+          }
+        }
+      }
+
+      hydratedRef.current = true;
       milestone("landed");
     });
   }, []);
 
   useEffect(() => {
-    if (!hydratedRef.current || view) return;
+    if (!hydratedRef.current || !ownerKey || view) return;
     try {
       const payload: SavedDraft = {
+        ownerKey,
+        ...(contributionId ? { contributionId } : {}),
         step: Math.min(step, 4),
-        items: items.map(({ url: _url, ...rest }) => rest),
+        items: items.map(({ url: _url, uid: _uid, ...rest }) => rest),
         code,
         activeMemorySlot,
       };
@@ -241,7 +335,7 @@ export default function Contribute() {
     } catch {
       // Ignore storage quota or private-mode restrictions cleanly.
     }
-  }, [step, items, code, activeMemorySlot, view]);
+  }, [step, items, code, activeMemorySlot, view, ownerKey, contributionId]);
 
   const updateBySlot = (slot: string, updater: (item: Item) => Item) =>
     setItems((old) => old.map((x) => (x.slot === slot ? updater(x) : x)));
@@ -271,6 +365,21 @@ export default function Contribute() {
     view && view.sheet?.status === "ready" && (!view.card || view.card.status === "ready")
       ? 6
       : Math.max(1, Math.min(6, step));
+  const navStep = step === 0 && !view ? 0 : stepNo;
+
+  useEffect(() => {
+    if (navStep < 1 || navStep > 6) {
+      prevNavStepRef.current = navStep;
+      return;
+    }
+    if (prevNavStepRef.current === navStep) return;
+    prevNavStepRef.current = navStep;
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: prefersReducedMotion ? "auto" : "smooth" });
+    headingRef.current?.focus({ preventScroll: true });
+  }, [navStep]);
 
   function commitAdvance(fromStep: number, targetStep: number, snapshot: Item[]) {
     if (fromStep === 1) milestone("vision");
@@ -322,8 +431,11 @@ export default function Contribute() {
       if (queued !== null) {
         pendingAdvanceRef.current = null;
         setPendingAdvance(null);
-        // Only advance if the user's words are safely preserved (always true on both success & rollback)
-        if (succeeded || submittedText.trim()) {
+        // Only advance if the user's words are safely preserved and no Step 2 upload is in flight
+        if (
+          !(queued.from === 2 && hasActiveUploadsRef.current) &&
+          (succeeded || submittedText.trim())
+        ) {
           commitAdvance(queued.from, queued.to, items);
         }
       }
@@ -331,6 +443,7 @@ export default function Contribute() {
   }
 
   function handleNextFromWriting() {
+    if (step === 2 && hasActiveUploads) return;
     if (askingSlot !== null) {
       pendingAdvanceRef.current = { from: step, to: step + 1 };
       setPendingAdvance(step + 1);
@@ -352,24 +465,73 @@ export default function Contribute() {
     go(4);
   }
 
+  function clearPhotoUpload(uid: string) {
+    uploadSeqRef.current[uid] = (uploadSeqRef.current[uid] ?? 0) + 1;
+    setUploadingIds((prev) => {
+      if (!prev.has(uid)) return prev;
+      const next = new Set(prev);
+      next.delete(uid);
+      return next;
+    });
+    setPhotoError((prev) => {
+      if (!prev[uid]) return prev;
+      const next = { ...prev };
+      delete next[uid];
+      return next;
+    });
+  }
+
   async function uploadPhoto(item: Item, file: File) {
-    const slot = item.slot;
-    setUploadingSlot(slot);
-    setPhotoError((prev) => ({ ...prev, [slot]: "" }));
+    const uid = item.uid;
+    const seq = (uploadSeqRef.current[uid] ?? 0) + 1;
+    uploadSeqRef.current[uid] = seq;
+    setUploadingIds((prev) => {
+      const next = new Set(prev);
+      next.add(uid);
+      return next;
+    });
+    setPhotoError((prev) => {
+      if (!prev[uid]) return prev;
+      const next = { ...prev };
+      delete next[uid];
+      return next;
+    });
     try {
       const x = await api<{ id: string; url: string }>("media/upload", file);
-      updateBySlot(slot, (latest) => ({ ...latest, photo: x.id, url: x.url }));
+      if (uploadSeqRef.current[uid] !== seq) return;
+      setItems((old) =>
+        old.some((candidate) => candidate.uid === uid)
+          ? old.map((candidate) =>
+              candidate.uid === uid ? { ...candidate, photo: x.id, url: x.url } : candidate,
+            )
+          : old,
+      );
     } catch (e) {
+      if (uploadSeqRef.current[uid] !== seq) return;
       const msg = e instanceof Error ? e.message : u.common.retry;
-      setPhotoError((prev) => ({ ...prev, [slot]: msg }));
+      setPhotoError((prev) => ({ ...prev, [uid]: msg }));
     } finally {
-      setUploadingSlot(null);
+      if (uploadSeqRef.current[uid] === seq) {
+        setUploadingIds((prev) => {
+          if (!prev.has(uid)) return prev;
+          const next = new Set(prev);
+          next.delete(uid);
+          return next;
+        });
+      }
     }
   }
 
   async function removeMemory(item: Item) {
     const memories = items.filter((i) => kind(i) === "memory");
     if (memories.length <= 1) return;
+    clearPhotoUpload(item.uid);
+    setAskError((prev) => {
+      if (!prev[item.slot]) return prev;
+      const next = { ...prev };
+      delete next[item.slot];
+      return next;
+    });
     if (item.attemptId) {
       try {
         await api("interview/turn", { slot: item.slot, attemptId: item.attemptId }, "DELETE");
@@ -377,7 +539,7 @@ export default function Contribute() {
         // Still remove locally if cleanup fails so user is never trapped.
       }
     }
-    const nextList = items.filter((i) => i.slot !== item.slot);
+    const nextList = items.filter((i) => i.uid !== item.uid);
     setItems(nextList);
     if (activeMemorySlot === item.slot) {
       const remaining = nextList.filter((i) => kind(i) === "memory");
@@ -407,6 +569,17 @@ export default function Contribute() {
     activeItem.answers.length < limits[currentKind];
   const isAskingThisStep = askingSlot !== null;
   const memoryItems = items.filter((i) => kind(i) === "memory");
+  const hasActiveUploads = step === 2 && current.some((item) => uploadingIds.has(item.uid));
+  hasActiveUploadsRef.current = hasActiveUploads;
+
+  const taskErrorBanner = error ? (
+    <div role="alert" data-inline="true" className={s.inlineAlert}>
+      <p className={s.inlineError}>{error}</p>
+      <button type="button" className={`quiet ${s.dismissBtn}`} onClick={clearError}>
+        {u.common.close}
+      </button>
+    </div>
+  ) : null;
 
   return (
     <div data-room="paper" className={s.page}>
@@ -474,6 +647,8 @@ export default function Contribute() {
                 <a href="/privacy">{u.common.privacy}</a> · <a href="/terms">{u.common.terms}</a>
               </p>
 
+              {taskErrorBanner}
+
               <button
                 type="button"
                 className={s.primaryBtn}
@@ -493,11 +668,13 @@ export default function Contribute() {
                             ? "social"
                             : "other";
                     await api("session", { age, lang, code: invite, source });
+                    const meData = await api<PageData>("me").catch(() => null);
+                    if (meData?.user.uid) setOwnerKey(meData.user.uid);
                     go(1);
                   })
                 }
               >
-                {w.start}
+                {busy ? u.common.working : w.start}
               </button>
             </fieldset>
           </section>
@@ -539,142 +716,176 @@ export default function Contribute() {
                       height={26}
                       className={s.promptSwatch}
                     />
-                    <p lang={lang} className={s.prompt}>
-                      <span
-                        className={
-                          isLongLead ? `${s.promptLead} ${s.promptLeadLong}` : s.promptLead
-                        }
-                      >
-                        {promptSplit[0]}
-                      </span>
-                      {promptSplit[1] && <span className={s.promptBody}>{promptSplit[1]}</span>}
-                    </p>
+                    <h1
+                      ref={headingRef}
+                      tabIndex={-1}
+                      lang={lang}
+                      className={
+                        isLongLead
+                          ? `${s.promptHeading} ${s.promptLead} ${s.promptLeadLong}`
+                          : `${s.promptHeading} ${s.promptLead}`
+                      }
+                    >
+                      {promptSplit[0]}
+                    </h1>
+                    {promptSplit[1] && (
+                      <p lang={lang} className={s.promptBody}>
+                        {promptSplit[1]}
+                      </p>
+                    )}
                   </div>
 
                   <InkRule orientation="horizontal" className={s.promptRule} />
 
                   <div className={s.workspace}>
                     {step === 2 ? (
-                      <div className={s.memoryStack}>
-                        {current.map((item, idx) => {
-                          const isOpen = item.slot === activeItem.slot;
-                          const label =
-                            current.length > 1 ? `${w.memory} ${idx + 1}` : w.memory;
-                          if (!isOpen) {
-                            const previewText = [...item.answers, item.text]
-                              .filter((part) => part.trim())
-                              .join(" ");
-                            return (
-                              <div key={item.slot} className={s.foldedMemory}>
-                                <button
-                                  type="button"
-                                  className={s.foldedTrigger}
-                                  onClick={() => setActiveMemorySlot(item.slot)}
-                                >
-                                  {item.url && (
-                                    <img
-                                      src={item.url}
-                                      alt={u.common.uploadedAlt}
-                                      className={s.foldedThumb}
-                                    />
-                                  )}
-                                  <span className={s.foldedMeta}>
-                                    <span className={s.foldedLabel}>{label}</span>
-                                    <span dir="auto" className={s.foldedPreview}>
-                                      {previewText || (item.photo ? u.common.photograph : "")}
+                      <>
+                        <div className={s.memoryStack}>
+                          {current.map((item, idx) => {
+                            const isOpen = item.slot === activeItem.slot;
+                            const label =
+                              current.length > 1 ? `${w.memory} ${idx + 1}` : w.memory;
+                            if (!isOpen) {
+                              const previewText = [...item.answers, item.text]
+                                .filter((part) => part.trim())
+                                .join(" ");
+                              return (
+                                <div key={item.uid} className={s.foldedMemory}>
+                                  <button
+                                    type="button"
+                                    className={s.foldedTrigger}
+                                    onClick={() => setActiveMemorySlot(item.slot)}
+                                  >
+                                    {item.url && (
+                                      <img
+                                        src={item.url}
+                                        alt={u.common.uploadedAlt}
+                                        className={s.foldedThumb}
+                                      />
+                                    )}
+                                    <span className={s.foldedMeta}>
+                                      <span className={s.foldedLabel}>{label}</span>
+                                      <span dir="auto" className={s.foldedPreview}>
+                                        {previewText || (item.photo ? u.common.photograph : "")}
+                                      </span>
                                     </span>
-                                  </span>
-                                </button>
-                                {current.length > 1 && (
-                                  <button
-                                    type="button"
-                                    className={`quiet ${s.removeBtn}`}
-                                    disabled={askingSlot === item.slot}
-                                    onClick={() => void removeMemory(item)}
-                                  >
-                                    {c4.removeMemory}
                                   </button>
-                                )}
-                              </div>
-                            );
-                          }
-
-                          return (
-                            <section key={item.slot} className={s.workspace}>
-                              {current.length > 1 && (
-                                <div className={s.activeMemoryHead}>
-                                  <h2 className={s.memoryTitle}>{label}</h2>
-                                  <button
-                                    type="button"
-                                    className={`quiet ${s.removeBtn}`}
-                                    disabled={askingSlot === item.slot}
-                                    onClick={() => void removeMemory(item)}
-                                  >
-                                    {c4.removeMemory}
-                                  </button>
-                                </div>
-                              )}
-
-                              {item.answers.length > 0 && (
-                                <div className={s.priorAnswers}>
-                                  {item.answers.map((answer, j) => (
-                                    <Words
-                                      key={j}
-                                      text={answer}
-                                      className={s.priorAnswer}
-                                    />
-                                  ))}
-                                </div>
-                              )}
-
-                              {item.reply && <FollowUpNote text={item.reply} siteLocale={lang} />}
-
-                              <WritingPage
-                                key={item.slot}
-                                value={item.text}
-                                onChange={(text) => update(item, { text })}
-                                siteLocale={lang}
-                                ariaLabel={`${w.edit} · ${label}`}
-                                autoFocusDesktop
-                                className={s.writingField}
-                              />
-
-                              <div className={s.photoAttachWrap}>
-                                {item.photo && !item.url && (
-                                  <div className={s.restoredPhotoRow}>
-                                    <p className={s.restoredPhotoNote}>{c4.photoSavedNote}</p>
+                                  {current.length > 1 && (
                                     <button
                                       type="button"
                                       className={`quiet ${s.removeBtn}`}
-                                      onClick={() => update(item, { photo: undefined, url: undefined })}
+                                      disabled={askingSlot === item.slot}
+                                      onClick={() => void removeMemory(item)}
                                     >
-                                      {u.contribute.removePhoto}
+                                      {c4.removeMemory}
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            }
+
+                            return (
+                              <section key={item.uid} className={s.workspace}>
+                                {current.length > 1 && (
+                                  <div className={s.activeMemoryHead}>
+                                    <h2 className={s.memoryTitle}>{label}</h2>
+                                    <button
+                                      type="button"
+                                      className={`quiet ${s.removeBtn}`}
+                                      disabled={askingSlot === item.slot}
+                                      onClick={() => void removeMemory(item)}
+                                    >
+                                      {c4.removeMemory}
                                     </button>
                                   </div>
                                 )}
-                                <PhotoField
-                                  lang={lang}
-                                  previewUrl={item.url}
-                                  busy={uploadingSlot === item.slot}
-                                  error={photoError[item.slot]}
-                                  onSelect={(file) => uploadPhoto(item, file)}
-                                  onRemove={
-                                    item.photo || item.url
-                                      ? () => update(item, { photo: undefined, url: undefined })
-                                      : undefined
-                                  }
+
+                                {item.answers.length > 0 && (
+                                  <div className={s.priorAnswers}>
+                                    {item.answers.map((answer, j) => (
+                                      <Words
+                                        key={j}
+                                        text={answer}
+                                        size="words"
+                                        className={s.priorAnswer}
+                                      />
+                                    ))}
+                                  </div>
+                                )}
+
+                                {item.reply && <FollowUpNote text={item.reply} siteLocale={lang} />}
+
+                                <WritingPage
+                                  key={item.uid}
+                                  value={item.text}
+                                  onChange={(text) => update(item, { text })}
+                                  siteLocale={lang}
+                                  ariaLabel={`${w.edit} · ${label}`}
+                                  autoFocusDesktop
+                                  className={s.writingField}
                                 />
-                              </div>
-                            </section>
-                          );
-                        })}
-                      </div>
+
+                                <div className={s.photoAttachWrap}>
+                                  {item.photo && !item.url && (
+                                    <div className={s.restoredPhotoRow}>
+                                      <p className={s.restoredPhotoNote}>{c4.photoSavedNote}</p>
+                                      <button
+                                        type="button"
+                                        className={`quiet ${s.removeBtn}`}
+                                        onClick={() => {
+                                          clearPhotoUpload(item.uid);
+                                          update(item, { photo: undefined, url: undefined });
+                                        }}
+                                      >
+                                        {u.contribute.removePhoto}
+                                      </button>
+                                    </div>
+                                  )}
+                                  <PhotoField
+                                    lang={lang}
+                                    previewUrl={item.url}
+                                    busy={uploadingIds.has(item.uid)}
+                                    error={photoError[item.uid]}
+                                    onSelect={(file) => uploadPhoto(item, file)}
+                                    onRemove={
+                                      item.photo || item.url
+                                        ? () => {
+                                            clearPhotoUpload(item.uid);
+                                            update(item, { photo: undefined, url: undefined });
+                                          }
+                                        : undefined
+                                    }
+                                  />
+                                </div>
+                              </section>
+                            );
+                          })}
+                        </div>
+
+                        {current.length < 4 && (
+                          <div className={s.addMemoryRow}>
+                            <button
+                              type="button"
+                              className="outline"
+                              disabled={!current.every(filled) || isAskingThisStep}
+                              onClick={addMemory}
+                            >
+                              {w.more} ({current.length}/4)
+                            </button>
+                          </div>
+                        )}
+                      </>
                     ) : (
                       <>
                         {activeItem.answers.length > 0 && (
                           <div className={s.priorAnswers}>
                             {activeItem.answers.map((answer, j) => (
-                              <Words key={j} text={answer} className={s.priorAnswer} />
+                              <Words
+                                key={j}
+                                text={answer}
+                                size="words"
+                                className={s.priorAnswer}
+                              />
                             ))}
                           </div>
                         )}
@@ -684,7 +895,7 @@ export default function Contribute() {
                         )}
 
                         <WritingPage
-                          key={activeItem.slot}
+                          key={activeItem.uid}
                           value={activeItem.text}
                           onChange={(text) => update(activeItem, { text })}
                           siteLocale={lang}
@@ -697,6 +908,34 @@ export default function Contribute() {
                   </div>
 
                   <div className={s.stepFooter}>
+                    {(taskErrorBanner || askError[activeItem.slot] || hasActiveUploads) && (
+                      <div className={s.inlineNotices}>
+                        {taskErrorBanner}
+                        {askError[activeItem.slot] && (
+                          <div role="alert" data-inline="true" className={s.inlineAlert}>
+                            <p className={s.inlineError}>{askError[activeItem.slot]}</p>
+                            <button
+                              type="button"
+                              className={`quiet ${s.dismissBtn}`}
+                              onClick={() =>
+                                setAskError((prev) => {
+                                  const next = { ...prev };
+                                  delete next[activeItem.slot];
+                                  return next;
+                                })
+                              }
+                            >
+                              {u.common.close}
+                            </button>
+                          </div>
+                        )}
+                        {hasActiveUploads && (
+                          <p role="status" aria-live="polite" className={s.inlineStatus}>
+                            {c4.photoUploadWait}
+                          </p>
+                        )}
+                      </div>
+                    )}
                     <InkRule orientation="horizontal" />
                     <div className={s.footerRow}>
                       {step > 1 ? (
@@ -713,12 +952,6 @@ export default function Contribute() {
                       )}
 
                       <div className={s.footerRight}>
-                        {askError[activeItem.slot] && (
-                          <p role="alert" data-inline="true" className={s.inlineError}>
-                            {askError[activeItem.slot]}
-                          </p>
-                        )}
-
                         {canAskActive && (
                           <button
                             type="button"
@@ -727,17 +960,6 @@ export default function Contribute() {
                             onClick={() => void askFollowUp(activeItem)}
                           >
                             {askingSlot === activeItem.slot ? u.common.working : w.ask}
-                          </button>
-                        )}
-
-                        {step === 2 && current.length < 4 && (
-                          <button
-                            type="button"
-                            className="outline"
-                            disabled={!current.every(filled) || isAskingThisStep}
-                            onClick={addMemory}
-                          >
-                            {w.more} ({current.length}/4)
                           </button>
                         )}
 
@@ -756,7 +978,9 @@ export default function Contribute() {
                           type="button"
                           className={s.primaryBtn}
                           disabled={
-                            pendingAdvance !== null || (step !== 3 && !current.every(filled))
+                            pendingAdvance !== null ||
+                            hasActiveUploads ||
+                            (step !== 3 && !current.every(filled))
                           }
                           onClick={handleNextFromWriting}
                         >
@@ -773,7 +997,9 @@ export default function Contribute() {
               {!view && step === 4 && (
                 <fieldset disabled={busy} className={s.fieldsetReset}>
                   <header className={s.contextHeader}>
-                    <h2 className={s.contextTitle}>{ctrl.time}</h2>
+                    <h1 ref={headingRef} tabIndex={-1} className={s.contextTitle}>
+                      {ctrl.time}
+                    </h1>
                     <p className={s.contextSubtitle}>{ctrl.optional}</p>
                   </header>
 
@@ -788,7 +1014,7 @@ export default function Contribute() {
                       .filter((part) => part.trim())
                       .join("\n\n");
                     return (
-                      <div key={item.slot}>
+                      <div key={item.uid}>
                         {idx > 0 && <InkRule orientation="horizontal" />}
                         <article className={s.contextRow}>
                           <div className={s.contextPreviewHead}>
@@ -800,9 +1026,13 @@ export default function Contribute() {
                               />
                             )}
                             <div className={s.contextPreviewText}>
-                              <h3 className={s.contextKind}>{label}</h3>
+                              <h2 className={s.contextKind}>{label}</h2>
                               {fullText && (
-                                <Words text={fullText} className={s.contextExcerpt} />
+                                <Words
+                                  text={fullText}
+                                  size="words"
+                                  className={s.contextExcerpt}
+                                />
                               )}
                             </div>
                           </div>
@@ -828,6 +1058,7 @@ export default function Contribute() {
                   })}
 
                   <div className={s.stepFooter}>
+                    {taskErrorBanner && <div className={s.inlineNotices}>{taskErrorBanner}</div>}
                     <InkRule orientation="horizontal" />
                     <div className={s.footerRow}>
                       <button
@@ -857,12 +1088,31 @@ export default function Contribute() {
                                   }),
                                 ),
                               });
+                              const nextOwner = ownerKey ?? b.contribution.ownerUid;
+                              setOwnerKey(nextOwner);
+                              setContributionId(b.contribution.id);
+                              try {
+                                const payload: SavedDraft = {
+                                  ownerKey: nextOwner,
+                                  contributionId: b.contribution.id,
+                                  step: 5,
+                                  items: items.map(({ url: _url, uid: _uid, ...rest }) => rest),
+                                  code,
+                                  activeMemorySlot,
+                                };
+                                sessionStorage.setItem(
+                                  DRAFT_STORAGE_KEY,
+                                  JSON.stringify(payload),
+                                );
+                              } catch {
+                                // Ignore storage errors cleanly.
+                              }
                               show(b);
                               go(5);
                             })
                           }
                         >
-                          {w.next} →
+                          {busy ? u.common.working : `${w.next} →`}
                         </button>
                       </div>
                     </div>
@@ -871,20 +1121,22 @@ export default function Contribute() {
               )}
 
               {view && (
-                <Artwork
-                  view={view}
-                  lang={lang}
-                  onChange={show}
-                  done={() => {
-                    try {
-                      sessionStorage.removeItem(DRAFT_STORAGE_KEY);
-                    } catch {
-                      // Ignore storage errors cleanly.
-                    }
-                    localStorage.setItem("page", "1");
-                    location.assign("/me");
-                  }}
-                />
+                <>
+                  <h1 ref={headingRef} tabIndex={-1} className={s.srOnly}>
+                    {stepLabels[stepNo - 1]}
+                  </h1>
+                  <Artwork
+                    view={view}
+                    lang={lang}
+                    onChange={show}
+                    done={() => {
+                      setContributionId(null);
+                      clearSavedDraft();
+                      localStorage.setItem("page", "1");
+                      location.assign("/me");
+                    }}
+                  />
+                </>
               )}
             </div>
 
@@ -895,8 +1147,6 @@ export default function Contribute() {
             )}
           </div>
         )}
-
-        {notice}
       </main>
 
       <Footer lang={lang} />
