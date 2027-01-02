@@ -25,6 +25,7 @@ import {
   advanceSpotSelections,
   computeLandFitSpots,
   computeMinSep,
+  computeZoomOffsetScale,
   materializeSpotPlacements,
   reconcileSpotSelections,
   shouldDrawLeaderLine,
@@ -85,6 +86,7 @@ const VEL_EMA_TAU_MS = 28;
 const COAST_STOP_EPS = 0.018;
 const WASH_FADE_MS = 300;
 const RESIZE_SETTLE_MS = 140;
+const WHEEL_SETTLE_MS = 120;
 const SPOT_ROTATION_INTERVAL_MS = 7000;
 const ROTATION_INTERACTION_COOLDOWN_MS = 2200;
 const ROTATE_CROSSFADE_MS = 380;
@@ -475,6 +477,7 @@ export function SpinningGlobe({
   settledViewRef.current = settledView;
   const currentOffsetsRef = useRef<Map<string, { dx: number; dy: number }>>(new Map());
   const targetOffsetsRef = useRef<Map<string, PinOffset>>(new Map());
+  const offsetZoomRef = useRef<number>(1);
   const lastRenderPlacementsRef = useRef<
     Map<string, { x: number; y: number; fade: number; sphereScale: number }>
   >(new Map());
@@ -484,6 +487,8 @@ export function SpinningGlobe({
   const wasMovingRef = useRef<boolean>(false);
   const isResizingRef = useRef<boolean>(false);
   const resizeSettleTimerRef = useRef<number | null>(null);
+  const isWheelSettlingRef = useRef<boolean>(false);
+  const wheelSettleTimerRef = useRef<number | null>(null);
   const leavingTimerRef = useRef<number | null>(null);
   const lastRenderTimeRef = useRef<number>(0);
 
@@ -492,9 +497,15 @@ export function SpinningGlobe({
   const focusedKeysRef = useRef<Set<string>>(new Set());
   const lastInteractionAtRef = useRef<number>(0);
 
-  // Imperative DOM node maps for front-hemisphere sprites & +N badges
+  // Imperative DOM node maps + stable ref callbacks for front-hemisphere sprites & +N badges
   const pinNodeMapRef = useRef<Map<string, HTMLButtonElement>>(new Map());
   const clusterNodeMapRef = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const pinRefCallbacksRef = useRef<Map<string, (node: HTMLButtonElement | null) => void>>(
+    new Map(),
+  );
+  const clusterRefCallbacksRef = useRef<Map<string, (node: HTMLButtonElement | null) => void>>(
+    new Map(),
+  );
 
   // Multi-pointer drag, pinch, and sprite-initiated drag state
   const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -528,6 +539,44 @@ export function SpinningGlobe({
       leavingTimerRef.current = null;
     }
     setLeavingSprites((prev) => (prev.length === 0 ? prev : []));
+  }, []);
+
+  const clearWheelSettleTimer = useCallback(() => {
+    if (wheelSettleTimerRef.current !== null) {
+      window.clearTimeout(wheelSettleTimerRef.current);
+      wheelSettleTimerRef.current = null;
+    }
+    isWheelSettlingRef.current = false;
+  }, []);
+
+  const getPinRefCallback = useCallback((pinId: string) => {
+    let cb = pinRefCallbacksRef.current.get(pinId);
+    if (!cb) {
+      cb = (node: HTMLButtonElement | null) => {
+        if (node) {
+          pinNodeMapRef.current.set(pinId, node);
+        } else {
+          pinNodeMapRef.current.delete(pinId);
+        }
+      };
+      pinRefCallbacksRef.current.set(pinId, cb);
+    }
+    return cb;
+  }, []);
+
+  const getClusterRefCallback = useCallback((clusterKey: string) => {
+    let cb = clusterRefCallbacksRef.current.get(clusterKey);
+    if (!cb) {
+      cb = (node: HTMLButtonElement | null) => {
+        if (node) {
+          clusterNodeMapRef.current.set(clusterKey, node);
+        } else {
+          clusterNodeMapRef.current.delete(clusterKey);
+        }
+      };
+      clusterRefCallbacksRef.current.set(clusterKey, cb);
+    }
+    return cb;
   }, []);
 
   const getGlobeMetrics = useCallback(
@@ -1124,6 +1173,7 @@ export function SpinningGlobe({
     const isCoasting = Math.hypot(velRef.current[0], velRef.current[1]) > COAST_STOP_EPS;
     const isRotatingAnim = animRef.current !== null;
     const isZoomSettling = Math.abs(targetZoomRef.current - zoom) > ZOOM_SNAP_EPS * 1.5;
+    const isWheelSettling = isWheelSettlingRef.current;
     const isResizing = isResizingRef.current;
     const isMoving =
       isDragging ||
@@ -1131,6 +1181,7 @@ export function SpinningGlobe({
       isCoasting ||
       isRotatingAnim ||
       isZoomSettling ||
+      isWheelSettling ||
       camStillMoving ||
       isResizing;
 
@@ -1235,6 +1286,17 @@ export function SpinningGlobe({
         }
       }
 
+      // Bake any active zoom-out contraction into surviving current offsets before
+      // updating offsetZoomRef so settling never pops outward for a single frame.
+      const prevZoomScale = computeZoomOffsetScale(zoom, offsetZoomRef.current);
+      if (prevZoomScale !== 1) {
+        for (const cur of currentOffsetsRef.current.values()) {
+          cur.dx *= prevZoomScale;
+          cur.dy *= prevZoomScale;
+        }
+      }
+      offsetZoomRef.current = zoom;
+
       for (const [id, nextTarget] of materialized.offsets) {
         targetOffsetsRef.current.set(id, nextTarget);
         if (!currentOffsetsRef.current.has(id)) {
@@ -1262,8 +1324,10 @@ export function SpinningGlobe({
       }
     }
 
-    // Gently interpolate currentOffset toward targetOffset over ~180ms (instant if reduced motion)
+    // Gently interpolate currentOffset toward targetOffset over ~180ms (instant if reduced motion),
+    // and contract rendered offsets smoothly toward the anchor while zooming out below offsetZoom.
     const blendAlpha = reduceMotion ? 1 : 1 - Math.exp(-frameDt / OFFSET_SETTLE_TAU_MS);
+    const zoomOffsetScale = computeZoomOffsetScale(zoom, offsetZoomRef.current);
     let offsetsStillMoving = false;
     const minSep = computeMinSep(radius, zoom);
 
@@ -1320,8 +1384,8 @@ export function SpinningGlobe({
         }
       }
 
-      let sx = item.ax + current.dx;
-      let sy = item.ay + current.dy;
+      let sx = item.ax + current.dx * zoomOffsetScale;
+      let sy = item.ay + current.dy * zoomOffsetScale;
       const dCenter = Math.hypot(sx - cx, sy - cy);
       if (dCenter > maxRimR && dCenter > 0.001) {
         const pull = maxRimR / dCenter;
@@ -1422,6 +1486,9 @@ export function SpinningGlobe({
         el.style.pointerEvents = "none";
         el.tabIndex = -1;
         el.setAttribute("aria-hidden", "true");
+        const hoverKey = `pin:${id}`;
+        hoveredKeysRef.current.delete(hoverKey);
+        focusedKeysRef.current.delete(hoverKey);
         continue;
       }
       renderPlacements.set(id, {
@@ -1447,12 +1514,15 @@ export function SpinningGlobe({
 
       const dist = geoDistance(centerLonLat, [cluster.lng, cluster.lat]);
       const pt = dist < MAX_VISIBLE_RAD ? projection([cluster.lng, cluster.lat]) : null;
+      const clusterHoverKey = `cluster:${cluster.key}`;
       if (!pt || Math.hypot(pt[0] - cx, pt[1] - cy) > radius - rimMargin) {
         el.style.opacity = "0";
         el.style.visibility = "hidden";
         el.style.pointerEvents = "none";
         el.tabIndex = -1;
         el.setAttribute("aria-hidden", "true");
+        hoveredKeysRef.current.delete(clusterHoverKey);
+        focusedKeysRef.current.delete(clusterHoverKey);
         continue;
       }
 
@@ -1469,6 +1539,8 @@ export function SpinningGlobe({
         el.style.pointerEvents = "none";
         el.tabIndex = -1;
         el.setAttribute("aria-hidden", "true");
+        hoveredKeysRef.current.delete(clusterHoverKey);
+        focusedKeysRef.current.delete(clusterHoverKey);
         continue;
       }
 
@@ -1507,6 +1579,8 @@ export function SpinningGlobe({
         el.style.pointerEvents = "none";
         el.tabIndex = -1;
         el.setAttribute("aria-hidden", "true");
+        hoveredKeysRef.current.delete(clusterHoverKey);
+        focusedKeysRef.current.delete(clusterHoverKey);
         continue;
       }
 
@@ -1604,6 +1678,7 @@ export function SpinningGlobe({
   const animateTo = useCallback(
     (targetRot: [number, number], targetZoom?: number, duration = 640) => {
       velRef.current = [0, 0];
+      clearWheelSettleTimer();
       clearLeavingSprites();
       const clampedRot: [number, number] = [
         wrapLon(targetRot[0]),
@@ -1631,7 +1706,7 @@ export function SpinningGlobe({
       };
       scheduleTick();
     },
-    [clearLeavingSprites, renderAndSettle, scheduleTick],
+    [clearLeavingSprites, clearWheelSettleTimer, renderAndSettle, scheduleTick],
   );
 
   // Measure globe stage via ResizeObserver and repaint synchronously (zero stretched frames)
@@ -1689,6 +1764,29 @@ export function SpinningGlobe({
     clearLeavingSprites();
   }, [clearLeavingSprites, sheetOpen, activePinId, plane, placedPins]);
 
+  // Prune stale hover/focus keys and cached ref callbacks only when a pin or cluster
+  // is actually removed from the active list (never on routine rerenders like ghost cleanup).
+  useEffect(() => {
+    const livePinIds = new Set(shownPins.map((p) => p.id));
+    const liveClusterKeys = new Set(clusters.map((c) => c.key));
+    const liveKeys = new Set<string>();
+    for (const id of livePinIds) liveKeys.add(`pin:${id}`);
+    for (const key of liveClusterKeys) liveKeys.add(`cluster:${key}`);
+
+    for (const key of Array.from(hoveredKeysRef.current)) {
+      if (!liveKeys.has(key)) hoveredKeysRef.current.delete(key);
+    }
+    for (const key of Array.from(focusedKeysRef.current)) {
+      if (!liveKeys.has(key)) focusedKeysRef.current.delete(key);
+    }
+    for (const id of Array.from(pinRefCallbacksRef.current.keys())) {
+      if (!livePinIds.has(id)) pinRefCallbacksRef.current.delete(id);
+    }
+    for (const key of Array.from(clusterRefCallbacksRef.current.keys())) {
+      if (!liveClusterKeys.has(key)) clusterRefCallbacksRef.current.delete(key);
+    }
+  }, [shownPins, clusters]);
+
   // Calm ~7s spot rotation for spots with hidden overflow (auto-pauses on interaction,
   // open sheet/selection, sprite/badge hover or focus, hidden tab, or reduced motion).
   const rotateSpotsRef = useRef<() => void>(() => {});
@@ -1715,6 +1813,7 @@ export function SpinningGlobe({
       isCoasting ||
       isAnimating ||
       isZoomSettling ||
+      isWheelSettlingRef.current ||
       isResizingRef.current ||
       camStillMovingRef.current ||
       washTransRef.current !== null
@@ -1727,7 +1826,7 @@ export function SpinningGlobe({
     }
 
     const spots = landFitSpotsRef.current;
-    if (!spots.some((s) => s.pool.length > s.capacity)) return;
+    if (!spots.some((s) => s.capacity > 0 && s.pool.length > s.capacity)) return;
 
     const prevSelections = spotSelectionsRef.current;
     const nextSelections = advanceSpotSelections(spots, prevSelections, null, Math.random);
@@ -1953,20 +2052,33 @@ export function SpinningGlobe({
 
       if (prefersReducedMotion()) {
         zoomRef.current = nextTarget;
-        hasTargetsRef.current = false;
+        isWheelSettlingRef.current = true;
+        if (wheelSettleTimerRef.current !== null) {
+          window.clearTimeout(wheelSettleTimerRef.current);
+        }
+        wheelSettleTimerRef.current = window.setTimeout(() => {
+          wheelSettleTimerRef.current = null;
+          isWheelSettlingRef.current = false;
+          hasTargetsRef.current = false;
+          renderAndSettle();
+        }, WHEEL_SETTLE_MS);
         renderAndSettle();
       } else {
         scheduleTick();
       }
     };
     canvas.addEventListener("wheel", onWheel, { passive: false });
-    return () => canvas.removeEventListener("wheel", onWheel);
-  }, [clearLeavingSprites, markInteraction, renderAndSettle, scheduleTick]);
+    return () => {
+      canvas.removeEventListener("wheel", onWheel);
+      clearWheelSettleTimer();
+    };
+  }, [clearLeavingSprites, clearWheelSettleTimer, markInteraction, renderAndSettle, scheduleTick]);
 
   const startPointerOnGlobe = useCallback(
     (pointerId: number, clientX: number, clientY: number) => {
       animRef.current = null;
       velRef.current = [0, 0];
+      clearWheelSettleTimer();
       targetZoomRef.current = zoomRef.current;
       userSpunRef.current = true;
       markInteraction();
@@ -1983,7 +2095,7 @@ export function SpinningGlobe({
         };
       }
     },
-    [clearLeavingSprites, markInteraction],
+    [clearLeavingSprites, clearWheelSettleTimer, markInteraction],
   );
 
   const movePointerOnGlobe = useCallback(
@@ -2278,15 +2390,7 @@ export function SpinningGlobe({
             <button
               key={pin.id}
               type="button"
-              ref={(node) => {
-                if (node) {
-                  pinNodeMapRef.current.set(pin.id, node);
-                } else {
-                  pinNodeMapRef.current.delete(pin.id);
-                  hoveredKeysRef.current.delete(hoverKey);
-                  focusedKeysRef.current.delete(hoverKey);
-                }
-              }}
+              ref={getPinRefCallback(pin.id)}
               className={[
                 styles.spritePin,
                 isSelected ? styles.spritePinSelected : "",
@@ -2353,15 +2457,7 @@ export function SpinningGlobe({
             <button
               key={cluster.key}
               type="button"
-              ref={(node) => {
-                if (node) {
-                  clusterNodeMapRef.current.set(cluster.key, node);
-                } else {
-                  clusterNodeMapRef.current.delete(cluster.key);
-                  hoveredKeysRef.current.delete(hoverKey);
-                  focusedKeysRef.current.delete(hoverKey);
-                }
-              }}
+              ref={getClusterRefCallback(cluster.key)}
               className={styles.clusterBadge}
               style={{ opacity: 0, visibility: "hidden", pointerEvents: "none" }}
               tabIndex={-1}

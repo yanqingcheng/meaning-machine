@@ -1,5 +1,3 @@
-import type { PublicAtlasPin } from "./model";
-
 export const COLOCATED_EPS_PX = 4;
 export const LEADER_LINE_MIN_PX = 18;
 
@@ -58,6 +56,7 @@ export type LandFitSpot = {
   lat: number;
   lng: number;
   countryCode: string | null;
+  minSep?: number;
   pool: LandFitPinInput[];
   capacity: number;
   slots: LandFitSlot[];
@@ -94,6 +93,36 @@ const PAIR_AXIS_SAMPLES = 16;
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
+}
+
+function normalizeCountryCode(code: string | null | undefined): string | null {
+  const trimmed = code?.trim().toUpperCase();
+  return trimmed ? trimmed : null;
+}
+
+/**
+ * Scales settled screen-space pin offsets during zoom transitions so charms
+ * contract smoothly inward toward their geographic anchor when zooming out
+ * instead of floating offshore past shrinking coastlines mid-animation.
+ * Returns 1 when `zoom >= offsetZoom` (or `offsetZoom <= 0`).
+ */
+export function computeZoomOffsetScale(zoom: number, offsetZoom: number): number {
+  if (!Number.isFinite(zoom) || !Number.isFinite(offsetZoom) || offsetZoom <= 0) {
+    return 1;
+  }
+  if (zoom >= offsetZoom) return 1;
+  const ratio = clamp(zoom / offsetZoom, 0, 1);
+  return Math.pow(ratio, 1.4);
+}
+
+export function scalePinOffsetForZoom(
+  dx: number,
+  dy: number,
+  zoom: number,
+  offsetZoom: number,
+): { dx: number; dy: number } {
+  const scale = computeZoomOffsetScale(zoom, offsetZoom);
+  return { dx: dx * scale, dy: dy * scale };
 }
 
 function landTierScore(hit: LandHit): number {
@@ -170,111 +199,6 @@ export function maxPinsPerSpotForBucket(zoomBucket: number): number {
   return zoomBucket === 1 ? 3 : 6;
 }
 
-/**
- * Person-first spot bucketing: caps crowded geographic spots at low zoom
- * (cycling through distinct contributors first and preserving the active pin),
- * folding extras into crisp +N zoom-in cluster badges.
- */
-export function buildSpotLayout(
-  pins: PublicAtlasPin[],
-  zoomBucket: number,
-  activePinId: string | null,
-): { shownPins: PublicAtlasPin[]; clusters: ClusterBadge[] } {
-  const maxPinsPerSpot = maxPinsPerSpotForBucket(zoomBucket);
-  if (!Number.isFinite(maxPinsPerSpot) || pins.length <= maxPinsPerSpot) {
-    return { shownPins: pins, clusters: [] };
-  }
-
-  const cellDeg = zoomBucket === 1 ? 6 : 3;
-  const buckets = new Map<string, PublicAtlasPin[]>();
-
-  for (const pin of pins) {
-    const place = pin.place;
-    if (!place) continue;
-    const latCell = Math.round(place.lat / cellDeg);
-    const cosLat = Math.max(0.25, Math.cos((place.lat * Math.PI) / 180));
-    const lngStep = cellDeg / cosLat;
-    const lngCell = Math.round(place.lng / lngStep);
-    const key = `${latCell}:${lngCell}`;
-    const list = buckets.get(key);
-    if (list) list.push(pin);
-    else buckets.set(key, [pin]);
-  }
-
-  const shownPins: PublicAtlasPin[] = [];
-  const clusters: ClusterBadge[] = [];
-
-  for (const [key, list] of buckets) {
-    if (list.length <= maxPinsPerSpot) {
-      shownPins.push(...list);
-      continue;
-    }
-
-    const picked: PublicAtlasPin[] = [];
-    let activeId: string | null = null;
-    let activeGroupId: string | null = null;
-
-    if (activePinId) {
-      const active = list.find((p) => p.id === activePinId);
-      if (active) {
-        picked.push(active);
-        activeId = active.id;
-        activeGroupId = active.publicGroupId;
-      }
-    }
-
-    const byGroup = new Map<string, PublicAtlasPin[]>();
-    for (const pin of list) {
-      if (activeId !== null && pin.id === activeId) continue;
-      const g = byGroup.get(pin.publicGroupId);
-      if (g) g.push(pin);
-      else byGroup.set(pin.publicGroupId, [pin]);
-    }
-
-    // Queue other contributors before the active pin's contributor so distinct
-    // contributors still get first-round representation before a second entry
-    // from the active contributor is added.
-    const queues: PublicAtlasPin[][] = [];
-    for (const [groupId, q] of byGroup) {
-      if (groupId !== activeGroupId) queues.push(q);
-    }
-    if (activeGroupId !== null) {
-      const activeGroupQueue = byGroup.get(activeGroupId);
-      if (activeGroupQueue) queues.push(activeGroupQueue);
-    }
-
-    let round = 0;
-    while (picked.length < maxPinsPerSpot) {
-      let addedInRound = false;
-      for (const q of queues) {
-        if (round < q.length && picked.length < maxPinsPerSpot) {
-          picked.push(q[round]);
-          addedInRound = true;
-        }
-      }
-      if (!addedInRound) break;
-      round++;
-    }
-
-    shownPins.push(...picked);
-
-    let latSum = 0;
-    let lngSum = 0;
-    for (const p of list) {
-      latSum += p.place!.lat;
-      lngSum += p.place!.lng;
-    }
-    clusters.push({
-      key,
-      lat: latSum / list.length,
-      lng: lngSum / list.length,
-      overflowCount: list.length - picked.length,
-    });
-  }
-
-  return { shownPins, clusters };
-}
-
 function collidesAny(
   x: number,
   y: number,
@@ -301,7 +225,7 @@ function scoreRingCandidate(
   angle: number,
 ): number {
   let base: number;
-  if (ring === 1) {
+  if (ring <= 1) {
     base = endHit === "own-country" ? 300 : endHit === "land" ? 120 : 80;
   } else if (ring === 2) {
     // Own-country inland on ring 2 beats ocean/foreign-land on ring 1,
@@ -319,76 +243,7 @@ function scoreRingCandidate(
   return base + midBonus + tieBreak;
 }
 
-function findBestRingPosition(
-  ax: number,
-  ay: number,
-  countryCode: string | null,
-  placed: ReadonlyArray<{ x: number; y: number }>,
-  minSep: number,
-  cx: number,
-  cy: number,
-  maxRimR: number,
-  classifyLand: LandClassifier,
-): { x: number; y: number } {
-  const searchRingRange = (startRing: number, endRing: number): { x: number; y: number } | null => {
-    let best: { x: number; y: number; score: number } | null = null;
-
-    for (let ring = startRing; ring <= endRing; ring++) {
-      const d = minSep * (1.02 + (ring - 1) * 0.88);
-      const phase = ring % 2 === 0 ? Math.PI / RING_SAMPLES : 0;
-
-      for (let k = 0; k < RING_SAMPLES; k++) {
-        const angle = -Math.PI / 2 + (k * 2 * Math.PI) / RING_SAMPLES + phase;
-        const candX = ax + d * Math.cos(angle);
-        const candY = ay + d * Math.sin(angle);
-
-        if (!insideRim(candX, candY, cx, cy, maxRimR)) continue;
-        if (collidesAny(candX, candY, placed, minSep)) continue;
-
-        const endHit = classifyLand(candX, candY, countryCode);
-        const midHit = classifyLand(ax + (candX - ax) * 0.5, ay + (candY - ay) * 0.5, countryCode);
-        const score = scoreRingCandidate(ring, endHit, midHit, angle);
-
-        if (!best || score > best.score) {
-          best = { x: candX, y: candY, score };
-        }
-      }
-    }
-
-    return best ? { x: best.x, y: best.y } : null;
-  };
-
-  const primary = searchRingRange(1, 2);
-  if (primary) return primary;
-
-  const extended = searchRingRange(3, 4);
-  if (extended) return extended;
-
-  const fallbackD = minSep * 1.02;
-  let fallback = { x: ax, y: ay };
-  let bestClearance = -1;
-  for (let k = 0; k < RING_SAMPLES; k++) {
-    const angle = -Math.PI / 2 + (k * 2 * Math.PI) / RING_SAMPLES;
-    let candX = ax + fallbackD * Math.cos(angle);
-    let candY = ay + fallbackD * Math.sin(angle);
-    const distCenter = Math.hypot(candX - cx, candY - cy);
-    if (distCenter > maxRimR && distCenter > 0.001) {
-      const pull = maxRimR / distCenter;
-      candX = cx + (candX - cx) * pull;
-      candY = cy + (candY - cy) * pull;
-    }
-    let minClearance = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < placed.length; i++) {
-      const dist = Math.hypot(placed[i].x - candX, placed[i].y - candY);
-      if (dist < minClearance) minClearance = dist;
-    }
-    if (minClearance > bestClearance) {
-      bestClearance = minClearance;
-      fallback = { x: candX, y: candY };
-    }
-  }
-  return fallback;
-}
+const BLOCKED_ANCHOR_SUBRING_MULTS = [0.25, 0.45, 0.65, 0.85] as const;
 
 function findStrictLandRingPosition(
   ax: number,
@@ -402,13 +257,10 @@ function findStrictLandRingPosition(
   classifyLand: LandClassifier,
   hasCountryPolygon: ((countryCode: string) => boolean) | undefined,
   maxRing: number,
+  includeSubRings = false,
 ): { x: number; y: number } | null {
-  let best: { x: number; y: number; score: number } | null = null;
-
-  for (let ring = 1; ring <= maxRing; ring++) {
-    const d = minSep * (1.02 + (ring - 1) * 0.88);
-    const phase = ring % 2 === 0 ? Math.PI / RING_SAMPLES : 0;
-
+  const searchRadius = (d: number, ringTier: number, phase: number): { x: number; y: number } | null => {
+    let best: { x: number; y: number; score: number } | null = null;
     for (let k = 0; k < RING_SAMPLES; k++) {
       const angle = -Math.PI / 2 + (k * 2 * Math.PI) / RING_SAMPLES + phase;
       const candX = ax + d * Math.cos(angle);
@@ -421,15 +273,31 @@ function findStrictLandRingPosition(
       if (!isStrictLandFit(endHit, countryCode, hasCountryPolygon)) continue;
 
       const midHit = classifyLand(ax + (candX - ax) * 0.5, ay + (candY - ay) * 0.5, countryCode);
-      const score = scoreRingCandidate(ring, endHit, midHit, angle);
+      const score = scoreRingCandidate(ringTier, endHit, midHit, angle);
 
       if (!best || score > best.score) {
         best = { x: candX, y: candY, score };
       }
     }
+    return best ? { x: best.x, y: best.y } : null;
+  };
 
+  // When the anchor itself was blocked by a neighboring pin (not placed), check
+  // tighter nudges inside own country first before jumping a full ring outward.
+  if (includeSubRings) {
+    for (let i = 0; i < BLOCKED_ANCHOR_SUBRING_MULTS.length; i++) {
+      const phase = i % 2 === 1 ? Math.PI / RING_SAMPLES : 0;
+      const hit = searchRadius(minSep * BLOCKED_ANCHOR_SUBRING_MULTS[i], 1, phase);
+      if (hit) return hit;
+    }
+  }
+
+  for (let ring = 1; ring <= maxRing; ring++) {
+    const d = minSep * (1.02 + (ring - 1) * 0.88);
+    const phase = ring % 2 === 0 ? Math.PI / RING_SAMPLES : 0;
+    const hit = searchRadius(d, ring, phase);
     // Prefer tighter rings whenever a valid own-country/land slot exists on this ring
-    if (best) return { x: best.x, y: best.y };
+    if (hit) return hit;
   }
 
   return null;
@@ -438,13 +306,14 @@ function findStrictLandRingPosition(
 function findBestSymmetricPair(
   pinA: ProjectedPinInput,
   pinB: ProjectedPinInput,
+  countryCode: string | null,
   placed: ReadonlyArray<{ x: number; y: number }>,
   minSep: number,
   cx: number,
   cy: number,
   maxRimR: number,
   classifyLand: LandClassifier,
-  strictLand?: { hasCountryPolygon?: (countryCode: string) => boolean },
+  hasCountryPolygon?: (countryCode: string) => boolean,
 ): [{ x: number; y: number }, { x: number; y: number }] | null {
   const mx = (pinA.ax + pinB.ax) * 0.5;
   const my = (pinA.ay + pinB.ay) * 0.5;
@@ -471,31 +340,29 @@ function findBestSymmetricPair(
       continue;
     }
 
-    const hit1 = classifyLand(p1.x, p1.y, pinA.countryCode);
-    const hit2 = classifyLand(p2.x, p2.y, pinB.countryCode);
+    const hit1 = classifyLand(p1.x, p1.y, countryCode);
+    const hit2 = classifyLand(p2.x, p2.y, countryCode);
 
-    if (strictLand) {
-      if (
-        !isStrictLandFit(hit1, pinA.countryCode, strictLand.hasCountryPolygon) ||
-        !isStrictLandFit(hit2, pinB.countryCode, strictLand.hasCountryPolygon)
-      ) {
-        continue;
-      }
+    if (
+      !isStrictLandFit(hit1, countryCode, hasCountryPolygon) ||
+      !isStrictLandFit(hit2, countryCode, hasCountryPolygon)
+    ) {
+      continue;
     }
 
     const s1 = landTierScore(hit1);
     const s2 = landTierScore(hit2);
     const q1 = landTierScore(
-      classifyLand(mx + half * 0.75 * ux, my + half * 0.75 * uy, pinA.countryCode),
+      classifyLand(mx + half * 0.75 * ux, my + half * 0.75 * uy, countryCode),
     );
     const q2 = landTierScore(
-      classifyLand(mx - half * 0.75 * ux, my - half * 0.75 * uy, pinB.countryCode),
+      classifyLand(mx - half * 0.75 * ux, my - half * 0.75 * uy, countryCode),
     );
     const m1 = landTierScore(
-      classifyLand(mx + half * 0.45 * ux, my + half * 0.45 * uy, pinA.countryCode),
+      classifyLand(mx + half * 0.45 * ux, my + half * 0.45 * uy, countryCode),
     );
     const m2 = landTierScore(
-      classifyLand(mx - half * 0.45 * ux, my - half * 0.45 * uy, pinB.countryCode),
+      classifyLand(mx - half * 0.45 * ux, my - half * 0.45 * uy, countryCode),
     );
 
     const tieBreak = 0.02 * Math.abs(ux);
@@ -554,15 +421,20 @@ export function computeLandFitSpots(
     ay: number;
     lat: number;
     lng: number;
+    countryCode: string | null;
     pins: LandFitPinInput[];
   };
 
   const groups: AnchorGroup[] = [];
   for (let i = 0; i < pins.length; i++) {
     const pin = pins[i];
+    const pinCountry = normalizeCountryCode(pin.countryCode);
     let matched: AnchorGroup | null = null;
     for (let g = 0; g < groups.length; g++) {
-      if (Math.hypot(groups[g].ax - pin.ax, groups[g].ay - pin.ay) <= COLOCATED_EPS_PX) {
+      if (
+        groups[g].countryCode === pinCountry &&
+        Math.hypot(groups[g].ax - pin.ax, groups[g].ay - pin.ay) <= COLOCATED_EPS_PX
+      ) {
         matched = groups[g];
         break;
       }
@@ -575,6 +447,7 @@ export function computeLandFitSpots(
         ay: pin.ay,
         lat: pin.lat,
         lng: pin.lng,
+        countryCode: pinCountry,
         pins: [pin],
       });
     }
@@ -605,8 +478,7 @@ export function computeLandFitSpots(
 
   for (let g = 0; g < groups.length; g++) {
     const group = groups[g];
-    const primaryPin = group.pins[0];
-    const countryCode = primaryPin.countryCode;
+    const countryCode = group.countryCode;
     const hasOwnPolygon = Boolean(
       countryCode && (hasCountryPolygon ? hasCountryPolygon(countryCode) : true),
     );
@@ -622,13 +494,14 @@ export function computeLandFitSpots(
         const pair = findBestSymmetricPair(
           group.pins[0],
           group.pins[1],
+          countryCode,
           placedScreen,
           minSep,
           cx,
           cy,
           maxRimR,
           classifyLand,
-          { hasCountryPolygon },
+          hasCountryPolygon,
         );
         if (pair) {
           chosenSlots = [
@@ -689,13 +562,14 @@ export function computeLandFitSpots(
           const pair = findBestSymmetricPair(
             group.pins[0],
             group.pins[1],
+            countryCode,
             placedScreen,
             minSep,
             cx,
             cy,
             maxRimR,
             classifyLand,
-            { hasCountryPolygon },
+            hasCountryPolygon,
           );
           if (pair) {
             chosenSlots = [
@@ -716,6 +590,7 @@ export function computeLandFitSpots(
         lat: group.lat,
         lng: group.lng,
         countryCode,
+        minSep,
         pool: [...group.pins],
         capacity: chosenSlots.length,
         slots: chosenSlots,
@@ -727,7 +602,8 @@ export function computeLandFitSpots(
       continue;
     }
 
-    // Anchor collides with an already-placed neighbor: try strict-land ring slots inside own country/land
+    // Anchor collides with an already-placed neighbor: search inside own country/land
+    // (trying tight sub-ring nudges first when searching for slot #1).
     const ownSlots: LandFitSlot[] = [];
     const tempPlaced: Array<{ x: number; y: number }> = [...placedScreen];
     while (ownSlots.length < targetMax) {
@@ -743,6 +619,7 @@ export function computeLandFitSpots(
         classifyLand,
         hasCountryPolygon,
         maxRing,
+        ownSlots.length === 0,
       );
       if (!nextPos) break;
       ownSlots.push(makeSlot(nextPos.x, nextPos.y, group.ax, group.ay));
@@ -758,6 +635,7 @@ export function computeLandFitSpots(
         lat: group.lat,
         lng: group.lng,
         countryCode,
+        minSep,
         pool: [...group.pins],
         capacity: ownSlots.length,
         slots: ownSlots,
@@ -769,22 +647,53 @@ export function computeLandFitSpots(
       continue;
     }
 
-    // Cannot fit anywhere on own country/land without colliding: fold into nearest blocking spot's pool
-    let nearestSpotIndex = 0;
+    // Cannot fit anywhere on own country/land without colliding:
+    // ONLY fold into an existing spot of the exact same normalized countryCode
+    // (and for null countryCode, only within the same uncoded territory <= minSep).
+    // NEVER merge different countries into one shared rotation pool.
+    let nearestSameCountrySpotIndex = -1;
     let nearestDist = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < placedScreen.length; i++) {
-      const d = Math.hypot(placedScreen[i].x - group.ax, placedScreen[i].y - group.ay);
-      if (d < nearestDist) {
-        nearestDist = d;
-        nearestSpotIndex = placedScreen[i].spotIndex;
+    for (let i = 0; i < spots.length; i++) {
+      const candidate = spots[i];
+      if (candidate.countryCode !== countryCode) continue;
+      const anchorDist = Math.hypot(candidate.ax - group.ax, candidate.ay - group.ay);
+      if (countryCode === null && anchorDist > minSep) continue;
+
+      let bestCandDist = anchorDist;
+      for (let s = 0; s < candidate.slots.length; s++) {
+        const d = Math.hypot(candidate.slots[s].x - group.ax, candidate.slots[s].y - group.ay);
+        if (d < bestCandDist) bestCandDist = d;
+      }
+      if (bestCandDist < nearestDist) {
+        nearestDist = bestCandDist;
+        nearestSameCountrySpotIndex = i;
       }
     }
 
-    const host = spots[nearestSpotIndex];
-    host.pool.push(...group.pins);
-    host.pool.sort((a, b) => a.id.localeCompare(b.id));
-    host.key = makeSpotKey(host.pool);
-    host.overflowCount = Math.max(0, host.pool.length - host.capacity);
+    if (nearestSameCountrySpotIndex >= 0) {
+      const host = spots[nearestSameCountrySpotIndex];
+      host.pool.push(...group.pins);
+      host.pool.sort((a, b) => a.id.localeCompare(b.id));
+      host.key = makeSpotKey(host.pool);
+      host.overflowCount = Math.max(0, host.pool.length - host.capacity);
+      continue;
+    }
+
+    // No same-country host exists yet: collapse into this country's OWN
+    // capacity-0 cluster spot anchored at its true location (never into a neighbor's pool).
+    spots.push({
+      key: makeSpotKey(group.pins),
+      ax: group.ax,
+      ay: group.ay,
+      lat: group.lat,
+      lng: group.lng,
+      countryCode,
+      minSep,
+      pool: [...group.pins],
+      capacity: 0,
+      slots: [],
+      overflowCount: group.pins.length,
+    });
   }
 
   return spots;
@@ -817,7 +726,10 @@ export function selectSpotVisibleIds(
   activePinId: string | null,
   rng: Rng = Math.random,
 ): string[] {
-  const capacity = Math.max(1, Math.floor(spot.capacity));
+  const capacity = Math.max(0, Math.floor(spot.capacity));
+  if (capacity === 0) {
+    return [];
+  }
   if (spot.pool.length <= capacity) {
     return spot.pool.map((p) => p.id);
   }
@@ -948,7 +860,11 @@ export function reconcileSpotSelections(
 
   for (let i = 0; i < spots.length; i++) {
     const spot = spots[i];
-    const capacity = Math.max(1, Math.floor(spot.capacity));
+    const capacity = Math.max(0, Math.floor(spot.capacity));
+    if (capacity === 0) {
+      next.set(spot.key, []);
+      continue;
+    }
     if (spot.pool.length <= capacity) {
       next.set(
         spot.key,
@@ -1060,7 +976,11 @@ export function advanceSpotSelections(
 
   for (let i = 0; i < spots.length; i++) {
     const spot = spots[i];
-    const capacity = Math.max(1, Math.floor(spot.capacity));
+    const capacity = Math.max(0, Math.floor(spot.capacity));
+    if (capacity === 0) {
+      next.set(spot.key, []);
+      continue;
+    }
     if (spot.pool.length <= capacity) {
       next.set(
         spot.key,
@@ -1157,27 +1077,20 @@ export function materializeSpotPlacements(
       const slot = spot.slots[slotIdx];
       visiblePinIds.add(pinId);
 
-      // Single-pin spot sits cleanly on the visible pin's own geographic anchor
-      // (both for co-located pins and when a neighboring country's pin folded into this spot).
-      if (
-        spot.capacity === 1 &&
-        (Math.hypot(pin.ax - spot.ax, pin.ay - spot.ay) <= COLOCATED_EPS_PX ||
-          pin.countryCode !== spot.countryCode)
-      ) {
-        offsets.set(pinId, {
-          dx: 0,
-          dy: 0,
-          offCountry: false,
-          needsTether: false,
-        });
-      } else {
-        offsets.set(pinId, {
-          dx: slot.x - pin.ax,
-          dy: slot.y - pin.ay,
-          offCountry: slot.offCountry,
-          needsTether: slot.needsTether,
-        });
-      }
+      const dx = slot.x - pin.ax;
+      const dy = slot.y - pin.ay;
+      const isColocatedWithSpot =
+        Math.hypot(pin.ax - spot.ax, pin.ay - spot.ay) <= COLOCATED_EPS_PX;
+      const needsTether = isColocatedWithSpot
+        ? slot.needsTether
+        : shouldDrawLeaderLine(dx, dy, slot.offCountry, spot.minSep);
+
+      offsets.set(pinId, {
+        dx,
+        dy,
+        offCountry: slot.offCountry,
+        needsTether,
+      });
     }
 
     if (spot.overflowCount > 0) {
@@ -1191,137 +1104,4 @@ export function materializeSpotPlacements(
   }
 
   return { offsets, visiblePinIds, clusters, slotAssignments };
-}
-
-/**
- * Pure land-aware, symmetric collision layout for front-hemisphere globe pins.
- * - 2 co-located pins (within 4px) split symmetrically (+/- minSep * 0.52) along
- *   the best axis that stays over own-country > land.
- * - 3+ co-located pins anchor cleanly and fan onto 16-angle rings starting at
- *   minSep * 1.02, preferring own-country > land > nearest to anchor.
- */
-export function computePinOffsets(
-  pins: ReadonlyArray<ProjectedPinInput>,
-  options: LayoutOptions,
-): Map<string, PinOffset> {
-  const { cx, cy, radius, zoom, rimMargin = 18, classifyLand, hasCountryPolygon } = options;
-  const minSep = computeMinSep(radius, zoom);
-  const maxRimR = Math.max(0, radius - rimMargin);
-
-  const buildOffset = (pin: ProjectedPinInput, x: number, y: number): PinOffset => {
-    const dx = x - pin.ax;
-    const dy = y - pin.ay;
-    let offCountry = false;
-    if (Math.hypot(dx, dy) > COLOCATED_EPS_PX) {
-      const hit = classifyLand(x, y, pin.countryCode);
-      offCountry = !isStrictLandFit(hit, pin.countryCode, hasCountryPolygon);
-    }
-    return {
-      dx,
-      dy,
-      offCountry,
-      needsTether: shouldDrawLeaderLine(dx, dy, offCountry, minSep),
-    };
-  };
-
-  type AnchorGroup = {
-    ax: number;
-    ay: number;
-    pins: ProjectedPinInput[];
-  };
-  const groups: AnchorGroup[] = [];
-
-  for (let i = 0; i < pins.length; i++) {
-    const pin = pins[i];
-    let matched: AnchorGroup | null = null;
-    for (let g = 0; g < groups.length; g++) {
-      if (Math.hypot(groups[g].ax - pin.ax, groups[g].ay - pin.ay) <= COLOCATED_EPS_PX) {
-        matched = groups[g];
-        break;
-      }
-    }
-    if (matched) {
-      matched.pins.push(pin);
-    } else {
-      groups.push({ ax: pin.ax, ay: pin.ay, pins: [pin] });
-    }
-  }
-
-  const offsets = new Map<string, PinOffset>();
-  const placedScreen: Array<{ x: number; y: number }> = [];
-
-  for (let g = 0; g < groups.length; g++) {
-    const group = groups[g];
-
-    if (group.pins.length === 1) {
-      const pin = group.pins[0];
-      if (!collidesAny(pin.ax, pin.ay, placedScreen, minSep)) {
-        placedScreen.push({ x: pin.ax, y: pin.ay });
-        offsets.set(pin.id, buildOffset(pin, pin.ax, pin.ay));
-      } else {
-        const pos = findBestRingPosition(
-          pin.ax,
-          pin.ay,
-          pin.countryCode,
-          placedScreen,
-          minSep,
-          cx,
-          cy,
-          maxRimR,
-          classifyLand,
-        );
-        placedScreen.push(pos);
-        offsets.set(pin.id, buildOffset(pin, pos.x, pos.y));
-      }
-      continue;
-    }
-
-    const stablePins = [...group.pins].sort((a, b) => a.id.localeCompare(b.id));
-
-    if (stablePins.length === 2) {
-      const [pinA, pinB] = stablePins;
-      const pair = findBestSymmetricPair(
-        pinA,
-        pinB,
-        placedScreen,
-        minSep,
-        cx,
-        cy,
-        maxRimR,
-        classifyLand,
-      );
-
-      if (pair) {
-        const [posA, posB] = pair;
-        placedScreen.push(posA, posB);
-        offsets.set(pinA.id, buildOffset(pinA, posA.x, posA.y));
-        offsets.set(pinB.id, buildOffset(pinB, posB.x, posB.y));
-        continue;
-      }
-    }
-
-    for (let i = 0; i < stablePins.length; i++) {
-      const pin = stablePins[i];
-      if (i === 0 && !collidesAny(pin.ax, pin.ay, placedScreen, minSep)) {
-        placedScreen.push({ x: pin.ax, y: pin.ay });
-        offsets.set(pin.id, buildOffset(pin, pin.ax, pin.ay));
-      } else {
-        const pos = findBestRingPosition(
-          pin.ax,
-          pin.ay,
-          pin.countryCode,
-          placedScreen,
-          minSep,
-          cx,
-          cy,
-          maxRimR,
-          classifyLand,
-        );
-        placedScreen.push(pos);
-        offsets.set(pin.id, buildOffset(pin, pos.x, pos.y));
-      }
-    }
-  }
-
-  return offsets;
 }
