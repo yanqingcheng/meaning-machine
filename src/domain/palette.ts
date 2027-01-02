@@ -86,6 +86,21 @@ function ink(L: number, C: number, h: number) {
       .join("")
   );
 }
+export type OklchColor = {
+  light: number;
+  chroma: number;
+  hue: number;
+};
+
+export function hexToOklch(hex: string): OklchColor | null {
+  const rgb = parseHex(hex);
+  return rgb ? lch(rgb) : null;
+}
+
+export function oklchToHex(light: number, chroma: number, hue: number): string {
+  return ink(light, chroma, hue);
+}
+
 // Interleaved sRGB triples from a small, flattened thumbnail.
 export function palette(pixels: Uint8Array): CardPalette {
   if (!pixels.length || pixels.length % 3) throw new RangeError();
@@ -128,6 +143,34 @@ export function palette(pixels: Uint8Array): CardPalette {
     accentPigment: ink(accent.light, accent.chroma, accent.hue),
     isDarkDominant: dark * 6 > pixels.length,
   };
+}
+
+// Interleaved sRGBA pixels from a sliced transparent gouache sprite.
+// Ignores transparent void (alpha < 128) and near-white paper pixels so the
+// extracted pigments reflect the painted subject, falling back cleanly to
+// opaque or raw RGB pixels when every pixel is neutral or transparent.
+export function spritePalette(rgbaPixels: Uint8Array): CardPalette {
+  if (!rgbaPixels.length || rgbaPixels.length % 4) throw new RangeError();
+  const painted: number[] = [];
+  const opaque: number[] = [];
+  for (let i = 0; i < rgbaPixels.length; i += 4) {
+    if (rgbaPixels[i + 3] < 128) continue;
+    const r = rgbaPixels[i],
+      g = rgbaPixels[i + 1],
+      b = rgbaPixels[i + 2];
+    opaque.push(r, g, b);
+    const c = lch([r, g, b]);
+    if (!(c.light > 0.91 && c.chroma < 0.03)) painted.push(r, g, b);
+  }
+  if (painted.length) return palette(new Uint8Array(painted));
+  if (opaque.length) return palette(new Uint8Array(opaque));
+  const rgb = new Uint8Array((rgbaPixels.length / 4) * 3);
+  for (let i = 0, j = 0; i < rgbaPixels.length; i += 4, j += 3) {
+    rgb[j] = rgbaPixels[i];
+    rgb[j + 1] = rgbaPixels[i + 1];
+    rgb[j + 2] = rgbaPixels[i + 2];
+  }
+  return palette(rgb);
 }
 
 function darkenToContrast(

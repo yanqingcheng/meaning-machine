@@ -100,6 +100,8 @@ it("INV-1,2,4,6,7,9 follows an anonymous bundle across owner review and removal"
     idempotencyKey: "sheet",
     kind: "sheet",
   });
+  expect(b.entries[0].sprite.palette?.primaryPigment).toMatch(/^#[0-9a-f]{6}$/);
+  expect(b.entries[0].sprite.palette?.accentPigment).toMatch(/^#[0-9a-f]{6}$/);
   const sharing = {
     id,
     revision: b.contribution.revision,
@@ -127,6 +129,9 @@ it("INV-1,2,4,6,7,9 follows an anonymous bundle across owner review and removal"
   expect(snap).toHaveLength(4);
   const pin = snap.find((p) => p.originalText === text)!;
   expect(pin.cardImageUrl).toBeNull();
+  expect(pin.cardPalette).toBeNull();
+  expect(pin.spritePalette).toEqual(b.entries[0].sprite.palette);
+  expect(pin.spritePalette?.primaryPigment).toMatch(/^#[0-9a-f]{6}$/);
   expect(pin.photoUrl).toBeNull();
   for (const field of [
     "ownerUid",
@@ -245,6 +250,8 @@ it("publishes only the approved photo and latest sprite, then cascades deletion"
   const pin = pins.find((p) => p.id === b.entries[1].publicId)!;
   expect(pin.originalText).toBeNull();
   expect(pin.cardImageUrl).toBeTruthy();
+  expect(pin.cardPalette?.primaryPigment).toMatch(/^#[0-9a-f]{6}$/);
+  expect(pin.spritePalette?.primaryPigment).toMatch(/^#[0-9a-f]{6}$/);
   expect(pin.photoUrl).toBeTruthy();
   const published = pin.photoUrl!.replace("/api/assets/", "");
   expect(await read(published)).toEqual(await read(b.entries[1].media[0].r2Key));

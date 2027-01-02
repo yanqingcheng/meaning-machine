@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { grid, googleGateAvailable, paintState, transition } from "../domain/policy";
-import type { Bundle } from "../domain/model";
+import type { Bundle, CardPalette } from "../domain/model";
 import { prompt } from "../domain/prompts";
 import { id } from "./contribution";
 import { ensure, Failure, load, save, store, config } from "./store";
@@ -8,7 +8,7 @@ import { random, recordFailure, requireAccount, type User } from "./auth";
 import { reserve, spend } from "./auth/budget";
 import { today, track } from "./telemetry";
 import { imageModel, paint, screenSubjects } from "./gemini";
-import { cardFiles, put, remove, split } from "./media";
+import { cardFiles, put, remove, split, spriteColors } from "./media";
 export const paintSchema = z.strictObject({
   id,
   revision: id,
@@ -111,10 +111,12 @@ export async function render(user: User, input: z.infer<typeof paintSchema>, key
         sheetKey = dest();
       await put(sheetKey, await (await import("sharp")).default(bytes).webp().toBuffer());
       const keys: string[] = [];
+      const palettes: CardPalette[] = [];
       for (const slice of slices) {
         const path = dest();
         await put(path, slice);
         keys.push(path);
+        palettes.push(await spriteColors(slice));
       }
       apply = ({ sheet, entries }) => {
         ensure(sheet);
@@ -124,6 +126,7 @@ export async function render(user: User, input: z.infer<typeof paintSchema>, key
         sheet.fundingSource = fundingSource;
         entries.forEach((e, i) => {
           e.sprite.r2Key = sheet.cells[i].slicedR2Key = keys[i];
+          e.sprite.palette = palettes[i];
           e.sprite.endorsedForPublic = false;
         });
       };

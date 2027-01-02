@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { grid } from "../../domain/policy";
-import { split } from "./index";
+import { contrast, hexToOklch } from "../../domain/palette";
+import { split, spriteColors } from "./index";
 
 async function decodeRaw(buffer: Buffer) {
   return sharp(buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -142,5 +143,31 @@ describe("gouache sprite slicing and alpha matting", () => {
     expect(info.width).toBeGreaterThan(0);
     expect(alphaAt(data, info.width, 0, 0)).toBe(0);
     expect(alphaAt(data, info.width, Math.floor(info.width / 2), Math.floor(info.height / 2))).toBe(0);
+
+    const blankPalette = await spriteColors(sprite);
+    expect(contrast(blankPalette.deepInk, blankPalette.paperTint)).toBeGreaterThanOrEqual(7);
+    expect(contrast(blankPalette.mutedTone, blankPalette.paperTint)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("extracts the painted gouache pigments from a sliced transparent sprite via spriteColors", async () => {
+    const svg = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240">
+        <rect width="240" height="240" fill="#ffffff"/>
+        <circle cx="120" cy="120" r="54" fill="#ffffff" stroke="#1d6070" stroke-width="24"/>
+        <circle cx="120" cy="120" r="20" fill="#d94f30"/>
+      </svg>
+    `;
+    const sheet = await sharp(Buffer.from(svg)).png().toBuffer();
+    const [sprite] = await split(sheet, 1);
+
+    const extracted = await spriteColors(sprite);
+    expect(contrast(extracted.deepInk, extracted.paperTint)).toBeGreaterThanOrEqual(7);
+    expect(contrast(extracted.mutedTone, extracted.paperTint)).toBeGreaterThanOrEqual(4.5);
+
+    const primary = hexToOklch(extracted.primaryPigment)!;
+    const accent = hexToOklch(extracted.accentPigment)!;
+    expect(primary.chroma).toBeGreaterThan(0.05);
+    expect(accent.chroma).toBeGreaterThan(0.05);
+    expect(Math.cos(primary.hue - accent.hue)).toBeLessThan(0.5);
   });
 });

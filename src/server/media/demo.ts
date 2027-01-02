@@ -1,5 +1,5 @@
 import sharp from "sharp";
-import type { PublicAtlasPin, EntryKind } from "../../domain/model";
+import type { CardPalette, PublicAtlasPin, EntryKind } from "../../domain/model";
 import { grid, honestTime } from "../../domain/policy";
 import { place } from "../../domain/places";
 import { publish, put, publicUrl, snapshotKey, read } from ".";
@@ -55,12 +55,42 @@ const examples: [EntryKind, string, string, string][] = [
     "",
   ],
 ];
+const examplePalettes: CardPalette[] = [
+  // Kyoto: warm persimmon-terracotta + cerulean-indigo
+  {
+    paperTint: "#fff1ec",
+    deepInk: "#684b40",
+    mutedTone: "#85675c",
+    primaryPigment: "#d96d43",
+    accentPigment: "#2d5a7b",
+    isDarkDominant: false,
+  },
+  // Nairobi: matte sage-jade + warm ochre
+  {
+    paperTint: "#e9f9f4",
+    deepInk: "#35584f",
+    mutedTone: "#54776d",
+    primaryPigment: "#3c8d7a",
+    accentPigment: "#e2a03f",
+    isDarkDominant: false,
+  },
+  // Vancouver: pacific cerulean-teal + terracotta roof
+  {
+    paperTint: "#e8f9fd",
+    deepInk: "#365962",
+    mutedTone: "#52757f",
+    primaryPigment: "#2e6e7d",
+    accentPigment: "#df7d4a",
+    isDarkDominant: false,
+  },
+];
 export async function seed() {
   if (await read(snapshotKey).catch(() => null)) return;
   const pins: PublicAtlasPin[] = [];
   for (const [i, [kind, label, originalText, when]] of examples.entries()) {
     const key = "public/sample" + i + ".webp",
-      p = place(kind, label)!;
+      p = place(kind, label)!,
+      samplePalette = examplePalettes[i];
     await put(key, await svg(200, 200, `<g transform="scale(2)">${charms[i]}</g>`));
     pins.push({
       id: "sample" + i,
@@ -81,10 +111,11 @@ export async function seed() {
       },
       time: honestTime(when),
       spriteUrl: publicUrl(key),
+      spritePalette: samplePalette,
       photoUrl: null,
       cardImageUrl: null,
       cardThumbUrl: null,
-      cardPalette: null,
+      cardPalette: samplePalette,
     });
   }
   await publish(pins);
