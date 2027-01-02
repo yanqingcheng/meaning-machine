@@ -652,7 +652,14 @@
   }
 
   .promptBlock {
-    padding-top: var(--s1);
+    padding-top: var(--s5);
+  }
+
+  .promptSwatch {
+    top: 0.45rem;
+    inset-inline-start: -0.35rem;
+    width: 6.5rem;
+    transform: rotate(-10deg);
   }
 
   .promptLead {
