@@ -482,3 +482,15 @@ Conventions:
 >
 > the p3 is lovely
 > can we have a bit more... emphasis on the prompt in the flow?
+
+---
+
+## 2027-01-02 - Live Globe Feedback: Zero Ocean Drift, Smooth 2026 Motion, and Sensible Spot Rotation
+
+`[Editorial: Context - After testing the first live globe build on her phone with two UK memories, Qing flagged a sprite displaced into the North Atlantic Ocean and globe warping when switching planes, asked for smooth 2026-grade animations and modelling, and approved hiding overflowing co-located pins at low zoom as long as the globe rotates through them sensibly.]`
+
+> why..... is my turkey... in the middle of the ocean?
+
+> also the globe warps when I click between the different modes. let's be 2026 about this. s. ooth gorgeous animations and modelling, highly performant and slick, come on
+
+> It's fine to not display all pins as long as we're randomly rotating through them sensibly
