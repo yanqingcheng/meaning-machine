@@ -7,11 +7,13 @@ import {
   fallbackFollowUp,
   interview,
   MAX_SUBJECT_CHARS,
+  placeResolveInstruction,
   prompt,
   repairInstruction,
   screenInstruction,
   style,
 } from "../../domain/prompts";
+import { matchClosePlace, type ResolvedPlaceInput } from "../../domain/places";
 import type { EntryKind, InterviewTurn, RuntimeConfig } from "../../domain/model";
 import { ensure, local } from "../store";
 import { demoPainting } from "../media/demo";
@@ -134,6 +136,91 @@ export async function screenSubjects(subjects: string[], key?: string) {
   if (isMock()) return;
   const result = await generate(screenInstruction, subjects, "gemini-helium", true, key);
   ensure(JSON.parse(result).safe === true, "Please use a plain description of the scene", 422);
+}
+
+const resolvedPlaceSchema = z.object({
+  publicLabel: z.string(),
+  countryCode: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
+  lat: z.number(),
+  lng: z.number(),
+  precision: z.enum(["city", "region", "country"]),
+  precisionKm: z.number(),
+});
+
+function mockResolvePlace(raw: string): ResolvedPlaceInput | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase();
+  if (/\bbarnet\b|north london/.test(lower)) {
+    return {
+      publicLabel: "North London, UK",
+      countryCode: "GB",
+      lat: 51.653,
+      lng: -0.201,
+      precision: "city",
+      precisionKm: 25,
+    };
+  }
+  if (/\bbath\b/.test(lower)) {
+    return {
+      publicLabel: "Bath, UK",
+      countryCode: "GB",
+      lat: 51.381,
+      lng: -2.359,
+      precision: "city",
+      precisionKm: 25,
+    };
+  }
+  if (/\bvermont\b/.test(lower)) {
+    return {
+      publicLabel: "Vermont, USA",
+      countryCode: "US",
+      lat: 44.558,
+      lng: -72.577,
+      precision: "region",
+      precisionKm: 160,
+    };
+  }
+  if (/\bdevon\b/.test(lower)) {
+    return {
+      publicLabel: "Devon, UK",
+      countryCode: "GB",
+      lat: 50.715,
+      lng: -3.533,
+      precision: "region",
+      precisionKm: 120,
+    };
+  }
+  if (/箱根|\bhakone\b/.test(lower)) {
+    return {
+      publicLabel: "Hakone, Japan",
+      countryCode: "JP",
+      lat: 35.232,
+      lng: 139.106,
+      precision: "city",
+      precisionKm: 25,
+    };
+  }
+  return matchClosePlace(trimmed);
+}
+
+export async function resolvePlaces(inputs: string[]): Promise<(ResolvedPlaceInput | null)[]> {
+  if (inputs.length === 0) return [];
+  if (isMock()) {
+    await textAllowance();
+    return inputs.map(mockResolvePlace);
+  }
+  const result = await generate(placeResolveInstruction, inputs, "gemini-helium", true);
+  const parsed = z
+    .object({
+      places: z.array(resolvedPlaceSchema.nullable()).length(inputs.length),
+    })
+    .parse(JSON.parse(result));
+  return parsed.places;
 }
 
 export async function paint(subjects: string[], card: boolean, key?: string) {

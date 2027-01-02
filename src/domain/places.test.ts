@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { place, places, searchPlaces } from "./places";
+import {
+  coerceHonestPlace,
+  matchClosePlace,
+  place,
+  places,
+  searchPlaces,
+  tryExactPlace,
+} from "./places";
 
 describe("global coarse places gazetteer", () => {
   it("preserves all 10 original labels and spans all inhabited continents", () => {
@@ -71,5 +78,177 @@ describe("global coarse places gazetteer", () => {
     expect(place("memory", "")).toBeNull();
     expect(() => place("memory", "sao paulo")).toThrow("Choose a coarse place");
     expect(() => place("memory", "221B Baker Street, London")).toThrow("Choose a coarse place");
+  });
+
+  it("supports non-throwing tryExactPlace and strict matchClosePlace helpers", () => {
+    expect(tryExactPlace("ideal", "  Kyoto, Japan  ")).toMatchObject({
+      originalText: "Kyoto, Japan",
+      publicLabel: "Kyoto, Japan",
+      countryCode: "JP",
+      precision: "city",
+      relation: "imagined_here",
+    });
+    expect(tryExactPlace("memory", "")).toBeNull();
+    expect(tryExactPlace("memory", "Bath, UK")).toBeNull();
+
+    expect(matchClosePlace("sao paulo")?.publicLabel).toBe("São Paulo, Brazil");
+    expect(matchClosePlace("london")?.publicLabel).toBe("London, UK");
+    expect(matchClosePlace("kyot")?.publicLabel).toBe("Kyoto, Japan");
+    expect(matchClosePlace("a")).toBeNull();
+    expect(matchClosePlace("in my dreams")).toBeNull();
+    expect(matchClosePlace("123 Main St")).toBeNull();
+  });
+
+  it("enforces INV-3 rounding, precisionKm bounds, countryCode validation, and null handling in coerceHonestPlace", () => {
+    // Rounds precise coordinates to 1 decimal place (~11 km grid) and avoids -0
+    expect(
+      coerceHonestPlace("ideal", "  Barnet, North London  ", {
+        publicLabel: "  North London, UK  ",
+        countryCode: "gb",
+        lat: 51.65321,
+        lng: -0.04,
+        precision: "city",
+        precisionKm: 5,
+      }),
+    ).toEqual({
+      originalText: "Barnet, North London",
+      publicLabel: "North London, UK",
+      countryCode: "GB",
+      lat: 51.7,
+      lng: 0,
+      precision: "city",
+      precisionKm: 25,
+      relation: "imagined_here",
+    });
+
+    // Clamps region precisionKm >= 100 and country precisionKm >= 25
+    expect(
+      coerceHonestPlace("memory", "a lake in Vermont", {
+        publicLabel: "Vermont, USA",
+        countryCode: "US",
+        lat: 44.5588,
+        lng: -72.5778,
+        precision: "region",
+        precisionKm: 40,
+      }),
+    ).toMatchObject({
+      originalText: "a lake in Vermont",
+      publicLabel: "Vermont, USA",
+      countryCode: "US",
+      lat: 44.6,
+      lng: -72.6,
+      precision: "region",
+      precisionKm: 100,
+      relation: "happened_here",
+    });
+
+    expect(
+      coerceHonestPlace("wish_2027", "Iceland", {
+        publicLabel: "Iceland",
+        countryCode: "IS",
+        lat: 64.9631,
+        lng: -19.0208,
+        precision: "country",
+        precisionKm: 10,
+      }),
+    ).toMatchObject({
+      precision: "country",
+      precisionKm: 25,
+      relation: "wished_here",
+    });
+
+    // Sanitizes invalid ISO country codes to null instead of storing bogus codes
+    expect(
+      coerceHonestPlace("memory", "Himalayas", {
+        publicLabel: "Himalayas",
+        countryCode: "XX",
+        lat: 28.04,
+        lng: 86.92,
+        precision: "region",
+        precisionKm: 400,
+      }),
+    ).toMatchObject({
+      publicLabel: "Himalayas",
+      countryCode: null,
+      lat: 28,
+      lng: 86.9,
+      precisionKm: 400,
+    });
+    expect(
+      coerceHonestPlace("memory", "Bath", {
+        publicLabel: "Bath, UK",
+        countryCode: "UK",
+        lat: 51.38,
+        lng: -2.36,
+        precision: "city",
+        precisionKm: 25,
+      })?.countryCode,
+    ).toBeNull();
+
+    // Metaphorical / unmappable null input stays null
+    expect(coerceHonestPlace("ideal", "in my dreams", null)).toBeNull();
+    expect(coerceHonestPlace("memory", "anywhere by the sea", null)).toBeNull();
+
+    // Rejects invalid coordinates, empty/overlong labels, and invalid precision
+    expect(
+      coerceHonestPlace("memory", "bad lat", {
+        publicLabel: "Nowhere",
+        countryCode: null,
+        lat: 91,
+        lng: 0,
+        precision: "city",
+        precisionKm: 25,
+      }),
+    ).toBeNull();
+    expect(
+      coerceHonestPlace("memory", "bad lng", {
+        publicLabel: "Nowhere",
+        countryCode: null,
+        lat: 0,
+        lng: -181,
+        precision: "city",
+        precisionKm: 25,
+      }),
+    ).toBeNull();
+    expect(
+      coerceHonestPlace("memory", "NaN coord", {
+        publicLabel: "Nowhere",
+        countryCode: null,
+        lat: Number.NaN,
+        lng: 0,
+        precision: "city",
+        precisionKm: 25,
+      }),
+    ).toBeNull();
+    expect(
+      coerceHonestPlace("memory", "empty label", {
+        publicLabel: "   ",
+        countryCode: null,
+        lat: 10,
+        lng: 10,
+        precision: "city",
+        precisionKm: 25,
+      }),
+    ).toBeNull();
+    expect(
+      coerceHonestPlace("memory", "long label", {
+        publicLabel: "x".repeat(81),
+        countryCode: null,
+        lat: 10,
+        lng: 10,
+        precision: "city",
+        precisionKm: 25,
+      }),
+    ).toBeNull();
+    expect(
+      coerceHonestPlace("memory", "bad precision", {
+        publicLabel: "Bath, UK",
+        countryCode: "GB",
+        lat: 51.4,
+        lng: -2.4,
+        precision: "street" as unknown as "city",
+        precisionKm: 25,
+      }),
+    ).toBeNull();
   });
 });

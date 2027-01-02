@@ -33,8 +33,10 @@ type LocalizedPlace = {
 };
 
 type ComboboxChoice = {
+  key: string;
   value: string;
   displayLabel: string;
+  inputDisplay: string;
   secondaryLabel: string | null;
 };
 
@@ -50,10 +52,10 @@ export type PlacePickerProps = {
 };
 
 /**
- * Accessible ARIA combobox backed by the global coarse places gazetteer.
- * Supports accent- and case-insensitive search in English and localized
- * country names, keeps "Nowhere specific" first with equal weight, and
- * always emits an exact PlaceOption.label (or "") for strict server checks.
+ * Accessible ARIA combobox backed by the global coarse places gazetteer with
+ * freeform place entry. Supports accent- and case-insensitive search in English
+ * and localized country names, keeps "Nowhere specific" first with equal weight,
+ * and allows committing either a fast gazetteer match or any typed place string.
  */
 export function PlacePicker({
   id,
@@ -68,6 +70,7 @@ export function PlacePicker({
   const autoId = useId();
   const inputId = id ?? `place-input-${autoId}`;
   const listId = `place-list-${autoId}`;
+  const hintId = `${inputId}-hint`;
   const w = words[lang];
   const c = ui[lang].contribute;
   const fieldLabel =
@@ -130,11 +133,30 @@ export function PlacePicker({
     return map;
   }, [localizedIndex]);
 
+  const findExactLocalizedMatch = useMemo(() => {
+    return (trimmed: string): LocalizedPlace | null => {
+      const direct = byExactLabel.get(trimmed);
+      if (direct) return direct;
+      const folded = foldQuery(trimmed);
+      if (!folded) return null;
+      for (const item of localizedIndex) {
+        if (
+          item.foldedDisplay === folded ||
+          foldQuery(item.option.label) === folded ||
+          (item.option.precision === "country" && item.foldedAllRegions.includes(folded))
+        ) {
+          return item;
+        }
+      }
+      return null;
+    };
+  }, [byExactLabel, localizedIndex]);
+
   const committedDisplay = value ? (byExactLabel.get(value)?.displayLabel ?? value) : "";
 
   const [query, setQuery] = useState(committedDisplay);
   const [open, setOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [activeIndex, setActiveIndex] = useState(-1);
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
 
@@ -220,43 +242,79 @@ export function PlacePicker({
 
   const choices = useMemo<ComboboxChoice[]>(() => {
     const list: ComboboxChoice[] = [
-      { value: "", displayLabel: w.none, secondaryLabel: null },
+      {
+        key: "__none__",
+        value: "",
+        displayLabel: w.none,
+        inputDisplay: "",
+        secondaryLabel: null,
+      },
     ];
     for (const item of matchedPlaces) {
       list.push({
+        key: `opt:${item.option.label}`,
         value: item.option.label,
         displayLabel: item.displayLabel,
+        inputDisplay: item.displayLabel,
         secondaryLabel: item.secondaryLabel,
       });
     }
+    const trimmed = query.trim();
+    if (trimmed && !findExactLocalizedMatch(trimmed)) {
+      list.push({
+        key: `free:${trimmed}`,
+        value: trimmed,
+        displayLabel: c.placeUseTyped.replace("{place}", trimmed),
+        inputDisplay: trimmed,
+        secondaryLabel: c.placeRoughMeta,
+      });
+    }
     return list;
-  }, [matchedPlaces, w.none]);
+  }, [matchedPlaces, query, findExactLocalizedMatch, w.none, c.placeUseTyped, c.placeRoughMeta]);
 
   useEffect(() => {
-    setActiveIndex(0);
+    setActiveIndex(-1);
   }, [query]);
 
   useEffect(() => {
-    if (!open || !listRef.current) return;
+    if (!open || activeIndex < 0 || !listRef.current) return;
     const activeEl = listRef.current.children[activeIndex] as HTMLElement | undefined;
     activeEl?.scrollIntoView?.({ block: "nearest" });
   }, [activeIndex, open]);
 
   function commit(choice: ComboboxChoice) {
-    onChange(choice.value);
-    setQuery(choice.value ? choice.displayLabel : "");
+    if (choice.value !== value) onChange(choice.value);
+    setQuery(choice.inputDisplay);
     setOpen(false);
+    setActiveIndex(-1);
+  }
+
+  function commitFreeform(raw: string) {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      if (value !== "") onChange("");
+      setQuery("");
+      setOpen(false);
+      setActiveIndex(-1);
+      return;
+    }
+    const exact = findExactLocalizedMatch(trimmed);
+    const nextValue = exact ? exact.option.label : trimmed;
+    const nextDisplay = exact ? exact.displayLabel : trimmed;
+    if (nextValue !== value) onChange(nextValue);
+    setQuery(nextDisplay);
+    setOpen(false);
+    setActiveIndex(-1);
   }
 
   function closeAndRestore() {
     setOpen(false);
     setQuery(committedDisplay);
+    setActiveIndex(-1);
   }
 
   const activeOptionId =
-    open && choices[activeIndex] ? `${listId}-opt-${activeIndex}` : undefined;
-  const hasSearchQuery = query.trim().length > 0;
-  const noMatches = hasSearchQuery && matchedPlaces.length === 0;
+    open && activeIndex >= 0 && choices[activeIndex] ? `${listId}-opt-${activeIndex}` : undefined;
 
   return (
     <div
@@ -272,11 +330,14 @@ export function PlacePicker({
           <input
             id={inputId}
             type="text"
+            dir="auto"
+            maxLength={100}
             role="combobox"
             aria-expanded={open}
             aria-controls={listId}
             aria-autocomplete="list"
             aria-activedescendant={activeOptionId}
+            aria-describedby={hintId}
             autoComplete="off"
             disabled={disabled}
             placeholder={c.placeSearchPlaceholder}
@@ -287,11 +348,12 @@ export function PlacePicker({
             }}
             onChange={(e) => {
               setQuery(e.target.value);
+              setActiveIndex(-1);
               if (!open) setOpen(true);
             }}
             onBlur={(e) => {
               if (!rootRef.current?.contains(e.relatedTarget as Node | null)) {
-                closeAndRestore();
+                commitFreeform(query);
               }
             }}
             onKeyDown={(e) => {
@@ -301,7 +363,7 @@ export function PlacePicker({
                   setOpen(true);
                   setActiveIndex(0);
                 } else {
-                  setActiveIndex((prev) => (prev + 1) % choices.length);
+                  setActiveIndex((prev) => (prev < 0 ? 0 : (prev + 1) % choices.length));
                 }
               } else if (e.key === "ArrowUp") {
                 e.preventDefault();
@@ -309,7 +371,7 @@ export function PlacePicker({
                   setOpen(true);
                   setActiveIndex(choices.length - 1);
                 } else {
-                  setActiveIndex((prev) => (prev - 1 + choices.length) % choices.length);
+                  setActiveIndex((prev) => (prev <= 0 ? choices.length - 1 : prev - 1));
                 }
               } else if (e.key === "Home" && open) {
                 e.preventDefault();
@@ -317,10 +379,16 @@ export function PlacePicker({
               } else if (e.key === "End" && open) {
                 e.preventDefault();
                 setActiveIndex(choices.length - 1);
-              } else if (e.key === "Enter" && open) {
-                e.preventDefault();
-                const picked = choices[activeIndex];
-                if (picked) commit(picked);
+              } else if (e.key === "Enter") {
+                if (open && activeIndex >= 0 && choices[activeIndex]) {
+                  e.preventDefault();
+                  commit(choices[activeIndex]);
+                } else if (open) {
+                  e.preventDefault();
+                  commitFreeform(query);
+                } else {
+                  commitFreeform(query);
+                }
               } else if (e.key === "Escape" && open) {
                 e.preventDefault();
                 closeAndRestore();
@@ -337,6 +405,7 @@ export function PlacePicker({
                 onChange("");
                 setQuery("");
                 setOpen(false);
+                setActiveIndex(-1);
               }}
             >
               <Icon name="close" size={16} />
@@ -351,7 +420,7 @@ export function PlacePicker({
               const active = idx === activeIndex;
               return (
                 <li
-                  key={choice.value || "__none__"}
+                  key={choice.key}
                   id={`${listId}-opt-${idx}`}
                   role="option"
                   aria-selected={selected}
@@ -371,14 +440,12 @@ export function PlacePicker({
                 </li>
               );
             })}
-            {noMatches && (
-              <li role="presentation" className={styles.comboEmpty}>
-                {c.placeNoMatch} {c.placeTryBroader}
-              </li>
-            )}
           </ul>
         )}
       </div>
+      <p id={hintId} className={styles.fieldHelp}>
+        {c.placeFreeformHint}
+      </p>
     </div>
   );
 }

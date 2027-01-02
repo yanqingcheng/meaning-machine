@@ -1,13 +1,88 @@
 import { z } from "zod";
-import { locales, type Bundle, type Contribution, type Entry, type InterviewTurn, type SiteLocale } from "../domain/model";
+import {
+  locales,
+  type Bundle,
+  type Contribution,
+  type Entry,
+  type EntryKind,
+  type HonestPlace,
+  type InterviewTurn,
+  type SiteLocale,
+} from "../domain/model";
 import { grid, honestTime, limits, transition } from "../domain/policy";
 import { anchors } from "../domain/words";
-import { place } from "../domain/places";
-import { config, ensure, Failure, load, save, store } from "./store";
+import {
+  coerceHonestPlace,
+  matchClosePlace,
+  tryExactPlace,
+  type ResolvedPlaceInput,
+} from "../domain/places";
+import { config, ensure, load, save, store } from "./store";
 import { random, requireAccount } from "./auth";
 import { track } from "./telemetry";
-import { draft, follow, subject } from "./gemini";
+import { draft, follow, resolvePlaces, subject } from "./gemini";
 import { read } from "./media";
+
+type PlaceResolveRequest = {
+  kind: EntryKind;
+  where: string;
+  existing?: HonestPlace | null;
+};
+
+function matchesExistingPlace(existing: HonestPlace | null | undefined, trimmed: string): boolean {
+  if (!existing) return false;
+  return (
+    (existing.publicLabel !== null && existing.publicLabel === trimmed) ||
+    (existing.originalText !== null && existing.originalText === trimmed)
+  );
+}
+
+async function resolveHonestPlaces(requests: PlaceResolveRequest[]): Promise<(HonestPlace | null)[]> {
+  const results: Array<HonestPlace | null | undefined> = new Array(requests.length).fill(undefined);
+  const unresolvedIndices: number[] = [];
+  const pendingInputs: string[] = [];
+  const pendingIndexByText = new Map<string, number>();
+
+  requests.forEach((req, i) => {
+    const trimmed = req.where.trim();
+    if (!trimmed) {
+      results[i] = null;
+      return;
+    }
+    if (matchesExistingPlace(req.existing, trimmed)) {
+      results[i] = req.existing!;
+      return;
+    }
+    const exact = tryExactPlace(req.kind, trimmed);
+    if (exact) {
+      results[i] = exact;
+      return;
+    }
+    unresolvedIndices.push(i);
+    if (!pendingIndexByText.has(trimmed)) {
+      pendingIndexByText.set(trimmed, pendingInputs.length);
+      pendingInputs.push(trimmed);
+    }
+  });
+
+  if (pendingInputs.length > 0) {
+    let resolvedBatch: Array<ResolvedPlaceInput | null>;
+    try {
+      resolvedBatch = await resolvePlaces(pendingInputs);
+    } catch {
+      resolvedBatch = pendingInputs.map((raw) => matchClosePlace(raw));
+    }
+    for (const idx of unresolvedIndices) {
+      const req = requests[idx];
+      const trimmed = req.where.trim();
+      const batchIndex = pendingIndexByText.get(trimmed);
+      const candidate = batchIndex !== undefined ? (resolvedBatch[batchIndex] ?? null) : null;
+      results[idx] = coerceHonestPlace(req.kind, trimmed, candidate);
+    }
+  }
+
+  return results.map((r) => r ?? null);
+}
 export const id = z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
 const slot = z.enum(["ideal", "memory0", "memory1", "memory2", "memory3", "wish_2027"]);
 // A slot can be reused across tabs, page reloads or removing and adding a memory.
@@ -114,13 +189,20 @@ export async function create(uid: string, { items, lang }: z.infer<typeof draftS
       }),
     );
   });
-  const result = later
-    ? { scene: "", sprites: [data[0].text.slice(0, 400) || "A photograph"], languages: [lang] }
-    : await draft(
-        data.map(({ text, kind, when, where }) => ({ text, kind, when, where })),
-        await Promise.all(data.flatMap((i) => (i.media ? [read(i.media.r2Key)] : []))),
-      );
-  const entries: Entry[] = data.map(({ media, messages, text, kind, when, where }, i) => ({
+  const [result, resolvedPlaces] = await Promise.all([
+    later
+      ? Promise.resolve({
+          scene: "",
+          sprites: [data[0].text.slice(0, 400) || "A photograph"],
+          languages: [lang],
+        })
+      : draft(
+          data.map(({ text, kind, when, where }) => ({ text, kind, when, where })),
+          await Promise.all(data.flatMap((i) => (i.media ? [read(i.media.r2Key)] : []))),
+        ),
+    resolveHonestPlaces(data.map(({ kind, where }) => ({ kind, where }))),
+  ]);
+  const entries: Entry[] = data.map(({ media, messages, text, kind, when }, i) => ({
     ...base,
     id: random(),
     publicId: random(),
@@ -131,7 +213,7 @@ export async function create(uid: string, { items, lang }: z.infer<typeof draftS
     rawText: text || null,
     interviewTranscript: messages,
     media: media ? [media] : [],
-    place: place(kind, where),
+    place: resolvedPlaces[i],
     time: kind === "memory" ? honestTime(when) : null,
     sprite: {
       spriteSheetId: sheetId,
@@ -230,6 +312,27 @@ export const editSchema = z.strictObject({
     .max(6),
 });
 export async function edit(uid: string, input: z.infer<typeof editSchema>) {
+  const snapshot = await load(store, input.id, uid);
+  ensure(
+    snapshot.sheet &&
+      snapshot.contribution.revision === input.revision &&
+      ["prompts_ready", "art_painted", "private_saved", "unpublished"].includes(
+        snapshot.contribution.phase,
+      ) &&
+      snapshot.entries.length === input.entries.length &&
+      snapshot.sheet.status !== "generating" &&
+      snapshot.card?.status !== "generating",
+  );
+  const snapshotStarted = !!(snapshot.sheet.sheetR2Key || snapshot.card?.versions.length);
+  const resolvedPlaces = snapshotStarted
+    ? null
+    : await resolveHonestPlaces(
+        snapshot.entries.map((e, i) => ({
+          kind: e.kind,
+          where: input.entries[i].where,
+          existing: e.place,
+        })),
+      );
   return store.atomic(async (tx) => {
     const b = await load(tx, input.id, uid),
       { contribution: c, entries, card, sheet } = b;
@@ -256,7 +359,7 @@ export async function edit(uid: string, input: z.infer<typeof editSchema>) {
         ensure(x.text.trim() || e.media.length, "Missing entry", 400);
         if (e.rawText !== (x.text || null)) e.translations = {};
         e.rawText = x.text || null;
-        e.place = place(e.kind, x.where);
+        e.place = resolvedPlaces ? resolvedPlaces[i] : e.place;
         e.time = e.kind === "memory" ? honestTime(x.when) : null;
         e.originalLanguage = x.language;
       }
@@ -348,6 +451,27 @@ export const entryPatchSchema = z
   );
 const lockedContributionStates = new Set(["pending_screening", "pending_review", "approved"]);
 export async function updateEntry(uid: string, input: z.infer<typeof entryPatchSchema>) {
+  let resolvedPlace: HonestPlace | null | undefined;
+  if (input.where !== undefined) {
+    const account = await store.get("contributors", uid);
+    ensure(account?.ageConfirmed18Plus, "Start your contribution first", 403);
+    const existing = await store.get("entries", input.entryId);
+    ensure(existing && existing.ownerUid === uid, "Not found", 404);
+    const existingContribution = existing.contributionId
+      ? await store.get("contributions", existing.contributionId)
+      : (await store.list("contributions", "ownerUid", uid)).find((c) =>
+          c.entryIds.includes(existing.id),
+        ) ?? null;
+    const existingLocked =
+      existing.visibility !== "private" ||
+      (existingContribution !== null &&
+        (lockedContributionStates.has(existingContribution.phase) ||
+          lockedContributionStates.has(existingContribution.review.status)));
+    ensure(!existingLocked, "Only private entries can be edited", 409);
+    [resolvedPlace] = await resolveHonestPlaces([
+      { kind: existing.kind, where: input.where, existing: existing.place },
+    ]);
+  }
   return store.atomic(async (tx) => {
     await requireAccount(tx, uid);
     const entry = await tx.get("entries", input.entryId);
@@ -374,11 +498,7 @@ export async function updateEntry(uid: string, input: z.infer<typeof entryPatchS
         entry.rawText = nextText;
       }
       if (input.where !== undefined) {
-        try {
-          entry.place = place(entry.kind, input.where);
-        } catch (err) {
-          throw new Failure(err instanceof Error ? err.message : "Choose a coarse place", 400);
-        }
+        entry.place = resolvedPlace ?? null;
       }
       if (input.when !== undefined) {
         entry.time = entry.kind === "memory" ? honestTime(input.when) : null;
