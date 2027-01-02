@@ -55,7 +55,6 @@ export function ReadingSheet({
   const [reportSent, setReportSent] = useState(false);
   const [reportError, setReportError] = useState("");
   const panelRef = useRef<HTMLElement | null>(null);
-  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const reportEpochRef = useRef(0);
@@ -68,11 +67,11 @@ export function ReadingSheet({
     return () => mq.removeEventListener("change", sync);
   }, []);
 
-  // Save triggering element on open, focus Close button, and restore focus on close
+  // Save triggering element on open, focus the sheet container, and restore focus on close
   useEffect(() => {
     const active = document.activeElement;
     previousFocusRef.current = active instanceof HTMLElement ? active : null;
-    closeBtnRef.current?.focus({ preventScroll: true });
+    panelRef.current?.focus({ preventScroll: true });
 
     return () => {
       const target = previousFocusRef.current;
@@ -105,7 +104,7 @@ export function ReadingSheet({
     if (scrollRef.current) {
       scrollRef.current.scrollTop = 0;
     }
-    closeBtnRef.current?.focus({ preventScroll: true });
+    panelRef.current?.focus({ preventScroll: true });
   }, [pin.id]);
 
   useEffect(() => {
@@ -130,7 +129,7 @@ export function ReadingSheet({
 
         if (focusables.length === 0) {
           e.preventDefault();
-          closeBtnRef.current?.focus();
+          panelRef.current.focus();
           return;
         }
 
@@ -139,7 +138,11 @@ export function ReadingSheet({
         const current = document.activeElement;
 
         if (e.shiftKey) {
-          if (current === first || !panelRef.current.contains(current)) {
+          if (
+            current === first ||
+            current === panelRef.current ||
+            !panelRef.current.contains(current)
+          ) {
             e.preventDefault();
             last.focus();
           }
@@ -213,6 +216,7 @@ export function ReadingSheet({
       <aside
         ref={panelRef}
         className={styles.sheetPanel}
+        tabIndex={-1}
         role={isMobileSheet ? "dialog" : "region"}
         aria-modal={isMobileSheet ? true : undefined}
         aria-label={pin.place?.publicLabel || w[pin.kind]}
@@ -222,7 +226,6 @@ export function ReadingSheet({
         </div>
 
         <button
-          ref={closeBtnRef}
           type="button"
           className={styles.sheetClose}
           aria-label={u.common.close}

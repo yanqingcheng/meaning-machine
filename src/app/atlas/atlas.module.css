@@ -781,7 +781,9 @@ input[type="range"].ribbonInput {
   position: fixed;
   inset: 0;
   z-index: 24;
-  background: rgba(20, 37, 46, 0.36);
+  background: rgba(20, 37, 46, 0.34);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
 }
 
 .sheetPanel {
@@ -793,7 +795,7 @@ input[type="range"].ribbonInput {
   width: var(--sheet-w);
   max-width: calc(100vw - 48px);
   height: auto;
-  max-height: calc(100svh - 7rem);
+  max-height: calc(100svh - 9rem);
   display: flex;
   flex-direction: column;
   background: #ffffff;
@@ -802,6 +804,15 @@ input[type="range"].ribbonInput {
   border-radius: var(--r);
   box-shadow: var(--lift);
   overflow: visible;
+}
+
+.sheetPanel:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.sheetPanel:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 
 .sheetSwatch {
@@ -839,28 +850,28 @@ input[type="range"].ribbonInput {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 34px 28px 24px;
+  padding: 22px 24px 22px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
 }
 
 .sheetSpriteWrap {
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  padding-top: 2px;
+  padding-top: 0;
 }
 
 .sheetSprite {
   display: block;
-  width: 156px;
-  height: 156px;
+  width: 84px;
+  height: 84px;
   object-fit: contain;
 }
 
 .sheetMeta {
-  margin-top: -6px;
+  margin-top: -4px;
 }
 
 .sheetWords {
@@ -868,7 +879,7 @@ input[type="range"].ribbonInput {
 }
 
 .sheetAttribution {
-  margin: -6px 0 0;
+  margin: -4px 0 0;
   font-family: var(--sans);
   font-size: var(--t-caption);
   color: var(--muted);
@@ -878,8 +889,8 @@ input[type="range"].ribbonInput {
 .translationBox {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding-top: 12px;
+  gap: 8px;
+  padding-top: 10px;
   border-top: 1px solid color-mix(in srgb, var(--rule) 75%, transparent);
 }
 
@@ -1252,18 +1263,19 @@ input[type="range"].ribbonInput {
     width: 100%;
     max-width: none;
     height: auto;
-    max-height: 88svh;
+    max-height: calc(100svh - 9.25rem);
     border-radius: 12px 12px 0 0;
     border-bottom: 0;
   }
 
   .sheetScroll {
-    padding: 28px 20px 28px;
+    padding: 20px 20px 24px;
+    gap: 14px;
   }
 
   .sheetSprite {
-    width: 136px;
-    height: 136px;
+    width: 76px;
+    height: 76px;
   }
 
   .listDrawer {
@@ -1343,10 +1355,22 @@ input[type="range"].ribbonInput {
   .footerAction {
     min-height: 30px;
   }
+
+  .sheetPanel {
+    max-height: calc(100svh - 3.5rem);
+  }
 }
 
 /* Small phones (<= 640px): single-row slim header, thumb-friendly controls & collapsible unplaced shelf */
 @media (max-width: 640px) {
+  .globeControls {
+    right: 12px;
+    bottom: 8px;
+  }
+
+  .globeZoomBtn {
+    display: none;
+  }
   .headerWrap :global(header) {
     flex-wrap: nowrap;
     gap: 8px;

@@ -153,8 +153,10 @@ export function TimeRibbon({ pins, lang, stops, stopIndex, onChangeIndex }: Time
 
   if (stops.length <= 1) return null;
 
-  const leftEdge = stops[0].label;
+  const firstYearStop = stops.find((s) => s.kind === "year");
   const rightEdge = stops[stops.length - 1].label;
+  const leftEdge =
+    firstYearStop && firstYearStop.label !== rightEdge ? firstYearStop.label : "";
   const statusText =
     currentStop.kind === "year"
       ? `${ui[lang].atlas.throughYear}: ${currentStop.label}`
