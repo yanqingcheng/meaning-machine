@@ -25,11 +25,13 @@ import {
   draftSchema,
   edit,
   editSchema,
+  entryPatchSchema,
   submit,
   submitSchema,
   turnSchema,
   turnRef,
   discardTurn,
+  updateEntry,
 } from "../../../server/contribution";
 import { render, paintSchema } from "../../../server/painting";
 import { account, decide, destroy, reviewSchema } from "../../../server/publication";
@@ -355,6 +357,8 @@ async function handle(r: Request) {
     }
     return json({ id: key, url: privateUrl(r2Key) });
   }
+  if (route === "PATCH me/entry")
+    return json({ entry: await updateEntry(uid, entryPatchSchema.parse(await body())) });
   if (route === "POST draft" || route === "POST me/memories")
     return json(views(await create(uid, draftSchema.parse(await body()), path === "me/memories")));
   if (route === "PATCH draft") return json(views(await edit(uid, editSchema.parse(await body()))));

@@ -3,7 +3,7 @@ import { locales, type Bundle, type Entry, type InterviewTurn, type SiteLocale }
 import { grid, honestTime, limits, transition } from "../domain/policy";
 import { anchors } from "../domain/words";
 import { place } from "../domain/places";
-import { config, ensure, load, save, store } from "./store";
+import { config, ensure, Failure, load, save, store } from "./store";
 import { random, requireAccount } from "./auth";
 import { track } from "./telemetry";
 import { draft, follow, subject } from "./gemini";
@@ -326,4 +326,77 @@ export async function submit(uid: string, input: z.infer<typeof submitSchema>) {
   });
   await track([input.public ? "submitted" : "private", ...(input.public ? ["endorsed"] : [])]);
   return b;
+}
+const threadLabel = z.string().trim().min(1).max(32);
+export const entryPatchSchema = z
+  .strictObject({
+    entryId: id,
+    userThreads: z.array(threadLabel).max(8).optional(),
+    handleWithCare: z.boolean().optional(),
+    rawText: z.string().max(9010).nullable().optional(),
+    where: z.string().max(100).optional(),
+    when: z.string().max(80).optional(),
+  })
+  .refine(
+    (x) =>
+      x.userThreads !== undefined ||
+      x.handleWithCare !== undefined ||
+      x.rawText !== undefined ||
+      x.where !== undefined ||
+      x.when !== undefined,
+    { message: "Provide at least one field to update" },
+  );
+const lockedContributionStates = new Set(["pending_screening", "pending_review", "approved"]);
+export async function updateEntry(uid: string, input: z.infer<typeof entryPatchSchema>) {
+  return store.atomic(async (tx) => {
+    await requireAccount(tx, uid);
+    const entry = await tx.get("entries", input.entryId);
+    ensure(entry && entry.ownerUid === uid, "Not found", 404);
+    const editingContent =
+      input.rawText !== undefined || input.where !== undefined || input.when !== undefined;
+    if (editingContent) {
+      const contribution = entry.contributionId
+        ? await tx.get("contributions", entry.contributionId)
+        : (await tx.list("contributions", "ownerUid", uid)).find((c) =>
+            c.entryIds.includes(entry.id),
+          ) ?? null;
+      const locked =
+        entry.visibility !== "private" ||
+        (contribution !== null &&
+          (lockedContributionStates.has(contribution.phase) ||
+            lockedContributionStates.has(contribution.review.status)));
+      ensure(!locked, "Only private entries can be edited", 409);
+      if (input.rawText !== undefined) {
+        const nextText = input.rawText && input.rawText.trim() ? input.rawText : null;
+        ensure(nextText || entry.media.length, "Add words or a photo", 400);
+        if (entry.rawText !== nextText) entry.translations = {};
+        entry.rawText = nextText;
+      }
+      if (input.where !== undefined) {
+        try {
+          entry.place = place(entry.kind, input.where);
+        } catch (err) {
+          throw new Failure(err instanceof Error ? err.message : "Choose a coarse place", 400);
+        }
+      }
+      if (input.when !== undefined) {
+        entry.time = entry.kind === "memory" ? honestTime(input.when) : null;
+      }
+    }
+    if (input.userThreads !== undefined) {
+      const seen = new Set<string>();
+      entry.personal.userThreads = input.userThreads.filter((label) => {
+        const key = label.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    }
+    if (input.handleWithCare !== undefined) {
+      entry.personal.handleWithCare = input.handleWithCare;
+    }
+    entry.updatedAt = Date.now();
+    tx.put("entries", entry.id, entry);
+    return entry;
+  });
 }
