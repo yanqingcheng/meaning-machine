@@ -21,6 +21,7 @@
 - If you are about to touch the interview, prompts, voice rules, or contribution flow, read [docs/INTERVIEW-TEMPLATE.md](docs/INTERVIEW-TEMPLATE.md).
 - If you are about to touch schemas, planes, sharing controls, or `src/server/store/`, read [docs/DATA-MODEL.md](docs/DATA-MODEL.md).
 - If you are about to touch API routes, auth, security, telemetry, R2/Firestore, or async workers, read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- If you are about to touch text analysis, embeddings, semantic maps, or collective lenses, read [docs/SEMANTIC-CARTOGRAPHY.md](docs/SEMANTIC-CARTOGRAPHY.md).
 - If you are about to check or record what Qing actually decided, read [docs/OWNER-LOG.md](docs/OWNER-LOG.md) (append-only; never rewrite earlier entries).
 
 ## Architecture tripwires (flag to Qing before coding)

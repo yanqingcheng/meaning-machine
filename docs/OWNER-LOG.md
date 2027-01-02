@@ -502,3 +502,19 @@ Conventions:
 `[Editorial: Context - Clarifies earlier dictation in the 2027-01-01 Part B kickoff ("Cheng's house style"). House-style references across docs and code should say "Qing" (e.g. Qing's house style / qing-gouache-v1), while keeping full-name credits as "Yanqing Cheng".]`
 
 > where it says Cheng it should probably say Qing btw
+
+---
+
+## 2027-01-02 - Semantic Cartography: "Yes, And" Diversity, Navigable Illustrated Maps Painted in Code
+
+`[Editorial: Context - Brainstorming how to analyse and visually organise larger collections of good-life visions, meaningful memories, and 2027 intentions using embeddings and text analysis. Qing pushed back on collapsing design choices early ("yes, and"), highlighted navigable illustrated semantic maps ("map of the community" style) as especially exciting, directed that terrain/map painting should be done in code, and asked for both documentation and mockups.]`
+
+> hey, wanted to brianatorm the next part of meaning machine - for when we have lots of entries, I want to explore what text analysis and embeddings we could use to organise and categorise our stories for further use, and how we might go about doing that scientificallt/mathematically. the embedding of good life, meaningful memories and new year intentions, artistically presented, would already be interesting pieces
+
+> can we prioritise diversity by not collapsing choices down early? can we say yes and to the. choices?
+>
+> and for me visualising the semantic space with navigable illustrated art is most exciting to me. do you know artwork types like "map of the community"
+
+> also we should do the painting in code
+
+> but yeah some mockups as well as documenting pls
