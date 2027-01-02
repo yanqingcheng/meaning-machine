@@ -255,6 +255,7 @@ export default function Contribute() {
   const prevNavStepRef = useRef<number>(0);
   const hasActiveUploadsRef = useRef(false);
   const hydratedRef = useRef(false);
+  const draftEpochRef = useRef(0);
   const recorded = useRef(new Set<string>());
 
   function setDraftOwner(uid: string | null) {
@@ -263,6 +264,7 @@ export default function Contribute() {
   }
 
   function resetLocalDraft() {
+    draftEpochRef.current += 1;
     clearSavedDraft();
     pendingAdvanceRef.current = null;
     setPendingAdvance(null);
@@ -447,6 +449,7 @@ export default function Contribute() {
   async function askFollowUp(item: Item) {
     const submittedText = item.text;
     if (!submittedText.trim() || askingSlot !== null) return;
+    const epoch = draftEpochRef.current;
     const attemptId = item.attemptId ?? crypto.randomUUID();
     const slot = item.slot;
     setAskingSlot(slot);
@@ -461,6 +464,7 @@ export default function Contribute() {
         text: submittedText,
         lang,
       });
+      if (draftEpochRef.current !== epoch) return;
       succeeded = true;
       updateBySlot(slot, (latest) => {
         const extra = latest.text.startsWith(submittedText)
@@ -477,21 +481,23 @@ export default function Contribute() {
         };
       });
     } catch (e) {
-      if (e instanceof AccountChangedError) return;
+      if (e instanceof AccountChangedError || draftEpochRef.current !== epoch) return;
       const msg = e instanceof Error ? e.message : u.common.retry;
       setAskError((prev) => ({ ...prev, [slot]: msg }));
     } finally {
-      setAskingSlot(null);
-      const queued = pendingAdvanceRef.current;
-      if (queued !== null) {
-        pendingAdvanceRef.current = null;
-        setPendingAdvance(null);
-        // Only advance if the user's words are safely preserved and no Step 2 upload is in flight
-        if (
-          !(queued.from === 2 && hasActiveUploadsRef.current) &&
-          (succeeded || submittedText.trim())
-        ) {
-          commitAdvance(queued.from, queued.to, items);
+      if (draftEpochRef.current === epoch) {
+        setAskingSlot(null);
+        const queued = pendingAdvanceRef.current;
+        if (queued !== null) {
+          pendingAdvanceRef.current = null;
+          setPendingAdvance(null);
+          // Only advance if the user's words are safely preserved and no Step 2 upload is in flight
+          if (
+            !(queued.from === 2 && hasActiveUploadsRef.current) &&
+            (succeeded || submittedText.trim())
+          ) {
+            commitAdvance(queued.from, queued.to, items);
+          }
         }
       }
     }
@@ -537,6 +543,7 @@ export default function Contribute() {
   }
 
   async function uploadPhoto(item: Item, file: File) {
+    const epoch = draftEpochRef.current;
     const uid = item.uid;
     const seq = (uploadSeqRef.current[uid] ?? 0) + 1;
     uploadSeqRef.current[uid] = seq;
@@ -554,7 +561,7 @@ export default function Contribute() {
     try {
       await assertDraftOwner();
       const x = await api<{ id: string; url: string }>("media/upload", file);
-      if (uploadSeqRef.current[uid] !== seq) return;
+      if (draftEpochRef.current !== epoch || uploadSeqRef.current[uid] !== seq) return;
       setItems((old) =>
         old.some((candidate) => candidate.uid === uid)
           ? old.map((candidate) =>
@@ -563,11 +570,16 @@ export default function Contribute() {
           : old,
       );
     } catch (e) {
-      if (e instanceof AccountChangedError || uploadSeqRef.current[uid] !== seq) return;
+      if (
+        e instanceof AccountChangedError ||
+        draftEpochRef.current !== epoch ||
+        uploadSeqRef.current[uid] !== seq
+      )
+        return;
       const msg = e instanceof Error ? e.message : u.common.retry;
       setPhotoError((prev) => ({ ...prev, [uid]: msg }));
     } finally {
-      if (uploadSeqRef.current[uid] === seq) {
+      if (draftEpochRef.current === epoch && uploadSeqRef.current[uid] === seq) {
         setUploadingIds((prev) => {
           if (!prev.has(uid)) return prev;
           const next = new Set(prev);
@@ -1140,6 +1152,7 @@ export default function Contribute() {
                           className={s.primaryBtn}
                           onClick={() =>
                             run(async () => {
+                              const epoch = draftEpochRef.current;
                               await assertDraftOwner();
                               const b = await api<View>("draft", {
                                 lang,
@@ -1154,6 +1167,7 @@ export default function Contribute() {
                                   }),
                                 ),
                               });
+                              if (draftEpochRef.current !== epoch) return;
                               const nextOwner = draftOwnerRef.current ?? b.contribution.ownerUid;
                               setDraftOwner(nextOwner);
                               setContributionId(b.contribution.id);
