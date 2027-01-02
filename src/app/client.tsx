@@ -84,6 +84,11 @@ export async function hasSession() {
   if (s.local) return !!localStorage.getItem("demo");
   return !!(await firebase()).auth.currentUser;
 }
+export async function currentUid(): Promise<string | null> {
+  const s = await session();
+  if (s.local) return (localStorage.getItem("demo") || "").split(".")[0] || null;
+  return (await firebase()).auth.currentUser?.uid ?? null;
+}
 async function bearer(s: Session, start: boolean) {
   if (s.local) {
     const token = localStorage.getItem("demo") || s.demo;

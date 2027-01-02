@@ -10,6 +10,7 @@ import {
   Header,
   RequestError,
   api,
+  currentUid,
   hasSession,
   session,
   useLanguage,
@@ -58,7 +59,10 @@ type ContributeCopy = {
   removeMemory: string;
   photoSavedNote: string;
   photoUploadWait: string;
+  accountChanged: string;
 };
+
+class AccountChangedError extends Error {}
 
 const contributeCopy: Record<SiteLocale, ContributeCopy> = {
   en: {
@@ -67,6 +71,8 @@ const contributeCopy: Record<SiteLocale, ContributeCopy> = {
     removeMemory: "Remove",
     photoSavedNote: "Your uploaded photo is attached. Choose a new file to replace it, or remove it.",
     photoUploadWait: "Waiting for your photo upload to finish before continuing...",
+    accountChanged:
+      "Your signed-in account changed, so the previous draft was cleared. Please start again.",
   },
   "zh-Hans": {
     inviteReady: "邀请已就绪",
@@ -74,6 +80,7 @@ const contributeCopy: Record<SiteLocale, ContributeCopy> = {
     removeMemory: "移除",
     photoSavedNote: "已附上之前上传的照片。你可以选择新图片替换，或将其移除。",
     photoUploadWait: "请等待照片上传完成后再继续...",
+    accountChanged: "当前登录的账户已更改，之前的草稿已清除。请重新开始。",
   },
   es: {
     inviteReady: "Invitación lista",
@@ -81,6 +88,8 @@ const contributeCopy: Record<SiteLocale, ContributeCopy> = {
     removeMemory: "Quitar",
     photoSavedNote: "Tu foto subida sigue adjunta. Elige otro archivo para cambiarla o quítala.",
     photoUploadWait: "Esperando a que termine de subir tu foto antes de continuar...",
+    accountChanged:
+      "La cuenta iniciada cambió, así que se borró el borrador anterior. Por favor, empieza de nuevo.",
   },
   ja: {
     inviteReady: "招待を確認しました",
@@ -88,6 +97,8 @@ const contributeCopy: Record<SiteLocale, ContributeCopy> = {
     removeMemory: "削除",
     photoSavedNote: "アップロード済みの写真が添付されています。差し替えや削除もできます。",
     photoUploadWait: "写真のアップロードが終わってから次へ進めます...",
+    accountChanged:
+      "ログイン中のアカウントが変わったため、前の下書きを消去しました。最初からやり直してください。",
   },
   fr: {
     inviteReady: "Invitation prête",
@@ -95,6 +106,8 @@ const contributeCopy: Record<SiteLocale, ContributeCopy> = {
     removeMemory: "Retirer",
     photoSavedNote: "Votre photo importée reste jointe. Choisissez un autre fichier pour la remplacer ou retirez-la.",
     photoUploadWait: "Attendez la fin de l’envoi de votre photo avant de continuer...",
+    accountChanged:
+      "Le compte connecté a changé, le brouillon précédent a donc été effacé. Veuillez recommencer.",
   },
 };
 
@@ -220,6 +233,8 @@ export default function Contribute() {
   const [activeMemorySlot, setActiveMemorySlot] = useState<string>("memory0");
   const [view, show] = useState<View | null>(null);
   const [ownerKey, setOwnerKey] = useState<string | null>(null);
+  const draftOwnerRef = useRef<string | null>(null);
+  const [accountError, setAccountError] = useState("");
   const [contributionId, setContributionId] = useState<string | null>(null);
   const [age, confirm] = useState(false);
   const [code, enter] = useState("");
@@ -241,6 +256,37 @@ export default function Contribute() {
   const hasActiveUploadsRef = useRef(false);
   const hydratedRef = useRef(false);
   const recorded = useRef(new Set<string>());
+
+  function setDraftOwner(uid: string | null) {
+    draftOwnerRef.current = uid;
+    setOwnerKey(uid);
+  }
+
+  function resetLocalDraft() {
+    clearSavedDraft();
+    pendingAdvanceRef.current = null;
+    setPendingAdvance(null);
+    setAskingSlot(null);
+    setAskError({});
+    uploadSeqRef.current = {};
+    setUploadingIds(new Set());
+    setPhotoError({});
+    setContributionId(null);
+    show(null);
+    setItems(defaultItems());
+    setActiveMemorySlot("memory0");
+    setDraftOwner(null);
+    go(0);
+  }
+
+  async function assertDraftOwner() {
+    const liveUid = await currentUid();
+    if (draftOwnerRef.current && liveUid !== draftOwnerRef.current) {
+      resetLocalDraft();
+      setAccountError(c4.accountChanged);
+      throw new AccountChangedError(c4.accountChanged);
+    }
+  }
 
   function milestone(event: string) {
     if (recorded.current.has(event)) return;
@@ -278,7 +324,7 @@ export default function Contribute() {
       }
 
       const currentOwnerKey = meData?.user.uid ?? null;
-      setOwnerKey(currentOwnerKey);
+      setDraftOwner(currentOwnerKey);
 
       if (saved) {
         if (!currentOwnerKey || !saved.ownerKey || saved.ownerKey !== currentOwnerKey) {
@@ -336,6 +382,13 @@ export default function Contribute() {
       // Ignore storage quota or private-mode restrictions cleanly.
     }
   }, [step, items, code, activeMemorySlot, view, ownerKey, contributionId]);
+
+  useEffect(() => {
+    const memories = items.filter((i) => kind(i) === "memory");
+    if (memories.length > 0 && !memories.some((m) => m.slot === activeMemorySlot)) {
+      setActiveMemorySlot(memories[memories.length - 1].slot);
+    }
+  }, [items, activeMemorySlot]);
 
   const updateBySlot = (slot: string, updater: (item: Item) => Item) =>
     setItems((old) => old.map((x) => (x.slot === slot ? updater(x) : x)));
@@ -401,6 +454,7 @@ export default function Contribute() {
 
     let succeeded = false;
     try {
+      await assertDraftOwner();
       const x = await api<{ reply: string }>("interview/turn", {
         attemptId,
         slot,
@@ -423,6 +477,7 @@ export default function Contribute() {
         };
       });
     } catch (e) {
+      if (e instanceof AccountChangedError) return;
       const msg = e instanceof Error ? e.message : u.common.retry;
       setAskError((prev) => ({ ...prev, [slot]: msg }));
     } finally {
@@ -497,6 +552,7 @@ export default function Contribute() {
       return next;
     });
     try {
+      await assertDraftOwner();
       const x = await api<{ id: string; url: string }>("media/upload", file);
       if (uploadSeqRef.current[uid] !== seq) return;
       setItems((old) =>
@@ -507,7 +563,7 @@ export default function Contribute() {
           : old,
       );
     } catch (e) {
-      if (uploadSeqRef.current[uid] !== seq) return;
+      if (e instanceof AccountChangedError || uploadSeqRef.current[uid] !== seq) return;
       const msg = e instanceof Error ? e.message : u.common.retry;
       setPhotoError((prev) => ({ ...prev, [uid]: msg }));
     } finally {
@@ -539,12 +595,11 @@ export default function Contribute() {
         // Still remove locally if cleanup fails so user is never trapped.
       }
     }
-    const nextList = items.filter((i) => i.uid !== item.uid);
-    setItems(nextList);
-    if (activeMemorySlot === item.slot) {
-      const remaining = nextList.filter((i) => kind(i) === "memory");
-      setActiveMemorySlot(remaining[remaining.length - 1]?.slot ?? "memory0");
-    }
+    setItems((old) => {
+      const remainingMemories = old.filter((i) => kind(i) === "memory");
+      if (remainingMemories.length <= 1) return old;
+      return old.filter((i) => i.uid !== item.uid);
+    });
   }
 
   function addMemory() {
@@ -572,10 +627,18 @@ export default function Contribute() {
   const hasActiveUploads = step === 2 && current.some((item) => uploadingIds.has(item.uid));
   hasActiveUploadsRef.current = hasActiveUploads;
 
-  const taskErrorBanner = error ? (
+  const displayError = accountError || error;
+  const taskErrorBanner = displayError ? (
     <div role="alert" data-inline="true" className={s.inlineAlert}>
-      <p className={s.inlineError}>{error}</p>
-      <button type="button" className={`quiet ${s.dismissBtn}`} onClick={clearError}>
+      <p className={s.inlineError}>{displayError}</p>
+      <button
+        type="button"
+        className={`quiet ${s.dismissBtn}`}
+        onClick={() => {
+          setAccountError("");
+          clearError();
+        }}
+      >
         {u.common.close}
       </button>
     </div>
@@ -667,9 +730,11 @@ export default function Contribute() {
                           : /twitter|x\.com|facebook|instagram/.test(ref)
                             ? "social"
                             : "other";
+                    setAccountError("");
                     await api("session", { age, lang, code: invite, source });
                     const meData = await api<PageData>("me").catch(() => null);
-                    if (meData?.user.uid) setOwnerKey(meData.user.uid);
+                    const nextUid = meData?.user.uid ?? (await currentUid());
+                    if (nextUid) setDraftOwner(nextUid);
                     go(1);
                   })
                 }
@@ -1075,6 +1140,7 @@ export default function Contribute() {
                           className={s.primaryBtn}
                           onClick={() =>
                             run(async () => {
+                              await assertDraftOwner();
                               const b = await api<View>("draft", {
                                 lang,
                                 items: shown.map(
@@ -1088,8 +1154,8 @@ export default function Contribute() {
                                   }),
                                 ),
                               });
-                              const nextOwner = ownerKey ?? b.contribution.ownerUid;
-                              setOwnerKey(nextOwner);
+                              const nextOwner = draftOwnerRef.current ?? b.contribution.ownerUid;
+                              setDraftOwner(nextOwner);
                               setContributionId(b.contribution.id);
                               try {
                                 const payload: SavedDraft = {

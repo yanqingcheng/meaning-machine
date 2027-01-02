@@ -58,8 +58,7 @@ export function ReadingSheet({
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
-  const activePinIdRef = useRef<string>(pin.id);
-  activePinIdRef.current = pin.id;
+  const reportEpochRef = useRef(0);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 59.99rem)");
@@ -98,6 +97,7 @@ export function ReadingSheet({
       previousFocusRef.current = active;
     }
 
+    reportEpochRef.current += 1;
     setSpriteBroken(false);
     setReportBusy(false);
     setReportSent(false);
@@ -189,18 +189,19 @@ export function ReadingSheet({
     const reason = String(new FormData(form).get("reason") ?? "").trim();
     if (!reason) return;
     const submittedPinId = pin.id;
+    const epoch = reportEpochRef.current;
     setReportBusy(true);
     setReportError("");
     try {
       await api("atlas/report", { publicEntryId: submittedPinId, reason });
-      if (activePinIdRef.current !== submittedPinId) return;
+      if (reportEpochRef.current !== epoch) return;
       setReportSent(true);
       form.reset();
     } catch (err) {
-      if (activePinIdRef.current !== submittedPinId) return;
+      if (reportEpochRef.current !== epoch) return;
       setReportError(err instanceof Error ? err.message : u.common.retry);
     } finally {
-      if (activePinIdRef.current === submittedPinId) {
+      if (reportEpochRef.current === epoch) {
         setReportBusy(false);
       }
     }

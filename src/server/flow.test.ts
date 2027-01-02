@@ -21,7 +21,11 @@ async function api(
   const res = await GET(
     new Request("http://" + "localhost/api/" + path, {
       method,
-      headers: { authorization: "Bearer " + token, "X-User-Gemini-Key": key },
+      headers: {
+        authorization: "Bearer " + token,
+        "X-User-Gemini-Key": key,
+        "x-forwarded-for": token.split(".")[0],
+      },
       body: data ? JSON.stringify(data) : undefined,
     }),
   );
@@ -205,7 +209,7 @@ it("publishes only the approved photo and latest sprite, then cascades deletion"
   const upload = await GET(
     new Request("http://" + "localhost/api/media/upload", {
       method: "POST",
-      headers: { authorization: "Bearer " + token },
+      headers: { authorization: "Bearer " + token, "x-forwarded-for": token.split(".")[0] },
       body: new Uint8Array(photo),
     }),
   );
@@ -779,7 +783,7 @@ it("reconciles stale public R2 photo objects when retrying approval with holdPho
   const upload = await GET(
     new Request("http://" + "localhost/api/media/upload", {
       method: "POST",
-      headers: { authorization: "Bearer " + token },
+      headers: { authorization: "Bearer " + token, "x-forwarded-for": token.split(".")[0] },
       body: new Uint8Array(photo),
     }),
   );

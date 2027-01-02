@@ -358,6 +358,7 @@ export default function Me() {
   }
 
   function openComposerAndScroll() {
+    if (artworkBusy) return;
     if (activeViewIdRef.current !== null) {
       closeArtwork();
     }
@@ -606,7 +607,7 @@ export default function Me() {
               <button
                 type="button"
                 className={styles.navAction}
-                disabled={busy}
+                disabled={busy || artworkBusy}
                 onClick={openComposerAndScroll}
               >
                 {w.more}
