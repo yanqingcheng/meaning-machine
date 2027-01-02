@@ -117,7 +117,34 @@ describe("Interview voice guardrails and multilingual handling", () => {
     expect(ideal2).toContain("feel right to them");
     expect(memory1).toContain("What makes this moment matter to you?");
     expect(memory1).toContain("Can you tell me more about what was happening in this moment?");
+    expect(ideal1).toContain("Never assess or grade");
+    expect(ideal1).toContain("Never narrate UI buttons");
+    expect(memory1).toContain("Never use the phrase 'move on'");
+    expect(memory1).not.toContain("invite them to move on");
     expect(repairInstruction("memory", 1, "cliche")).toContain("rejectedDraft");
+  });
+
+  it("rejects grading phrases, UI button narration, and 'move on' in checkVoice()", () => {
+    expect(checkVoice("That gives a clear picture of your morning.")).toEqual({
+      ok: false,
+      reason: "cliche",
+    });
+    expect(checkVoice("You laid out clearly what matters.")).toEqual({
+      ok: false,
+      reason: "cliche",
+    });
+    expect(checkVoice("Whenever you are ready, go to the next step.")).toEqual({
+      ok: false,
+      reason: "cliche",
+    });
+    expect(checkVoice("准备好了就可以进入下一步。")).toEqual({
+      ok: false,
+      reason: "cliche",
+    });
+    expect(checkVoice("Thank you, we can move on now.")).toEqual({
+      ok: false,
+      reason: "cliche",
+    });
   });
 
   it("cleans quotes, whitespace, and accidental em dashes cleanly", () => {
