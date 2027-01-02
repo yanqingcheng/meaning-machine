@@ -82,7 +82,7 @@ Suggested closing links for public pages: **"Explore the world"** (`/`) and **"C
 
 ## 3. Owner's Open Ideas (Not Yet Locked)
 
-- **Collective resonance & non-resonance views:** How to visualize both resonance and non-resonance across frames once real contributions exist (parked while building the clean, universal initial atlas).
+- **Collective resonance & non-resonance views (Semantic Cartography):** Five code-painted lens families pencilled in ([docs/SEMANTIC-CARTOGRAPHY.md](docs/SEMANTIC-CARTOGRAPHY.md)) to start building once we have a few dozen real contributions: **Archipelago**, **Three shores**, **Your perspective**, **The long walk**, and an **Illustrated Meaning Cloud** (word-cloud-inspired art celebrating shared human anchors alongside individual frames), with embeddings computed over canonical English or a languageless space behind the scenes while original words stay primary on screen.
 - **Redrawing the global map based on what's on it:** Post-seed visual experiment (e.g., painting/tinting the world map from the pigments and motifs of real contributions).
 - **Social network expansion:** Collecting friends' cards on your page, seeing visions side by side, friends' timelines and `friends`-only visibility if traction resonates during the 10-day window (architecture keeps clean seams ready; see tripwires in `AGENTS.md`).
 - **Longer-term personal lenses:** Forest / Tapestry / Cosmos and Meaning Mirror (deferred beyond the simple, gorgeous card-tinted initial personal page).

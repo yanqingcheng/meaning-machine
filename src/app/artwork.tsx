@@ -271,6 +271,10 @@ export function Artwork({
     setOpenMeta({});
   }, [c.id]);
 
+  useEffect(() => {
+    choose(card?.selectedVersionIndex ?? undefined);
+  }, [c.id, card?.selectedVersionIndex]);
+
   const markKeyLoaded = (key: string) =>
     markLoaded((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
 
@@ -336,7 +340,10 @@ export function Artwork({
         } catch (e) {
           const data = await api<{ bundles: View[] }>("me");
           const fresh = data.bundles.find((b) => b.contribution.id === c.id);
-          if (fresh) onChange(fresh);
+          if (fresh) {
+            onChange(fresh);
+            choose(fresh.card?.selectedVersionIndex ?? undefined);
+          }
           throw e;
         }
       }
@@ -533,8 +540,10 @@ export function Artwork({
               <div>
                 {paintingTarget !== "card" && card.status === "ready" && currentCard && links[currentCard] ? (
                   <Print
+                    key={currentCard}
                     alt={w.card}
                     maxHeight="56svh"
+                    imgRef={imgRefFor(currentCard)}
                     {...previewHandlers(currentCard)}
                   />
                 ) : (
@@ -608,8 +617,10 @@ export function Artwork({
             {card && currentCard && (
               <div className={s.cardStage}>
                 <Print
+                  key={currentCard}
                   alt={w.card}
                   maxHeight="58svh"
+                  imgRef={imgRefFor(currentCard)}
                   {...previewHandlers(currentCard)}
                 />
                 {card.versions.length > 1 && (
@@ -839,8 +850,11 @@ export function Artwork({
                   disabled={share && (!rights || !sprites.length)}
                   onClick={() =>
                     run(async () => {
-                      const current =
-                        card && version !== card.selectedVersionIndex ? await edit() : view;
+                      const needsVersionSave =
+                        Boolean(card) &&
+                        version !== undefined &&
+                        version !== (card?.selectedVersionIndex ?? undefined);
+                      const current = needsVersionSave ? await edit() : view;
                       if (c.phase === "art_painted" || share) {
                         await api("submit", {
                           id: c.id,

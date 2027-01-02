@@ -100,6 +100,38 @@ main.wide {
   margin: 0.5rem 0;
   font-size: 0.9rem;
 }
+.empty,
+.desk section > small,
+.columns > div > small {
+  display: block;
+  margin-top: 0.45rem;
+}
+.empty {
+  margin-bottom: 0.4rem;
+}
+.columns > small {
+  display: block;
+  grid-column: 1 / -1;
+}
+.inviteBar,
+.noticeBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1rem;
+  margin: 1rem 0;
+  border-left: 3px solid var(--pigment);
+  background: color-mix(in srgb, var(--pigment) 8%, transparent);
+  border-radius: 0.35rem;
+}
+.inviteBar {
+  justify-content: flex-start;
+}
+.noticeBanner p {
+  margin: 0;
+}
 .track,
 .track span,
 .desk progress {

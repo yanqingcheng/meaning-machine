@@ -217,7 +217,7 @@ Conventions:
 
 ## 2027-01-01 - Correction on Earlier Meaning Machine Quotes
 
-`[Editorial: Context - Reply to agent's summary quoting lines from the earlier Meaning Machine prototype docs (such as "You went to a loved one's funeral. You also saw a really good dog. Both of these matter." and "Artifacts, not content"). Supersedes any treatment of prose in the earlier Meaning Machine docs as Qing's own voice.]`
+`[Editorial: Context - Reply to an agent summary that had quoted example prose from the earlier Meaning Machine prototype docs. Qing rejected reusing that prose, superseding any treatment of copy from the earlier prototype docs as her own voice.]`
 
 > oh don't quote anything verbatim from the earlier meaning machine it's all early claude lol
 
@@ -446,7 +446,7 @@ Conventions:
 
 `[Editorial: Context - Qing clarified that UX design can happen in a separate thread; her immediate first checkpoint is proving all live providers end-to-end on the secured domain with real storage, keys, spend limits, and telemetry working.]`
 
-> We can work on the UX in a different thread, a different Astra thread. I'm just stressed right now because until I see everything working end to end on the domain that we've secured (with the real backend, with stuff able to be stored, with all the accounts set up and all the keys set up), then I don't have anything. I have no guarantee that the providers we've scoped out and the tools that we set up can be configured for our purposes successfully. My first point/checkpoint is all the live providers wired up with an actual site on the domain we want, with the correct configuration and spend limits on all providers. Probably we plumb the telemetry page first.
+> We can work on the UX in a different thread, a different [redacted: internal model name] thread. I'm just stressed right now because until I see everything working end to end on the domain that we've secured (with the real backend, with stuff able to be stored, with all the accounts set up and all the keys set up), then I don't have anything. I have no guarantee that the providers we've scoped out and the tools that we set up can be configured for our purposes successfully. My first point/checkpoint is all the live providers wired up with an actual site on the domain we want, with the correct configuration and spend limits on all providers. Probably we plumb the telemetry page first.
 
 
 
@@ -521,6 +521,24 @@ Conventions:
 
 ---
 
+## 2027-01-02 - Pencilling In All Four Semantic Cartography Lenses & English/Languageless Embedding Space
+
+`[Editorial: Context - After reviewing the four code-painted semantic cartography mockups (Archipelago, Three shores, Your perspective, The long walk) and the empirical language-clustering finding, Qing pencilled in all four lenses to build once a few dozen real contributions arrive, and approved computing embeddings from canonical English or a languageless space behind the scenes while keeping contributors' original words primary on screen.]`
+
+> I think these all are potentially promising but I can obviously see that it's a bit made up. I like all of them potentially if it's done with real data. I think pencil everything in because once we've got a few dozen then we can start making the first ones. Yes I agree with your suggestion to keep the embeddings based on English or keep the embeddings based on a languageless space. That's fine too
+
+---
+
+## 2027-01-02 - Shared Commonality & Illustrated Word-Cloud-Inspired Art Form
+
+`[Editorial: Context - Balancing diversity with shared human commonality (citing David Chapman's Meaningness): meaning is idiosyncratic and in each person's frame, yet usually grounded in common shared human experiences. Qing highlighted wanting an illustrated art form inspired by the classic word cloud, built from real contributions.]`
+
+> Another genre that I love to riff off is just the good old-fashioned word cloud. I know we want to represent diversity and stuff but you still have to find commonality somewhere. Something that really is inherent to one person is less likely. Meaning is idiosyncratic and in your frame but it's still usually a common shared experience.
+>
+> With what Chapman says, there are just standard things that are meaningful for a lot of people so I would love to see the word cloud. Obviously word cloud is really basic but some kind of illustrated art form that is word cloud-inspired, based on what we create
+
+---
+
 ## 2027-01-02 - Public Project Description (Dictated for README and About Pages)
 
 `[Editorial: Context - Qing dictated public-facing description copy for explaining the project to others in README, About pages, and similar places, noting to clean up dictation lightly without changing her wording too hard.]`
@@ -536,3 +554,48 @@ Conventions:
 > And then it can be like, "Explore the world, contribute your own." Or whatever links you want there.
 >
 > That was just pure dictation so feel free to clean this up to save it but obviously don't change my wording too hard.
+
+---
+
+## 2027-01-02 - First-Visit Welcome Overlay Before Entering the Globe
+
+`[Editorial: Context - Follow-up after saving the public project description to README and /about. Qing asked for a first-visit popup on the Atlas so new visitors immediately understand what they are looking at before exploring the globe.]`
+
+> Yeah I just think for first-time visitors, maybe some of this text could pop up before they go into the globe so they understand what they're looking at
+
+---
+
+## 2027-01-02 - Translation Quality Bar, Per-Language Bake-Off, and "Gemini-painted" Wording
+
+`[Editorial: Context - Qing set the quality bar for translations across the 5 site languages, asked for a side-by-side bake-off evaluated across all 3 model families per language, and settled "Gemini-painted" for user-facing map colour copy where "hand-painted" had read as a literal claim that contributors painted the artwork themselves.]`
+
+> What's our translation workflow? Are we having Claude do it and [redacted: internal model name] review it or vice versa?
+
+> It can't just be correct. It has to be not cringe and aligned with the felt senses we're trying to evoke
+
+> Probably Claude, probably [redacted: internal model name] draft and Claude review, I would guess, might work best but maybe do a side-by-side comparison and have both
+
+> and evaluate with all 3 models
+
+> Which model is the best translator might be different for different languages as well
+
+> how about gemini-painted
+
+---
+
+## 2027-01-02 - Rejection of Disembodied Translation Eval & Re-Run Requirement
+
+`[Editorial: Context - Qing flagged "我也来说说" in zh-Hans from the first translation bake-off, called out that the evals and prompts were micromanaged in isolation rather than showing the translators and judges the actual site, and directed a redo following delegation guidance properly. Supersedes the unvalidated translation routing from commit 08f64fd.]`
+
+> OK just checking where does 我也来说 come from because I can't conceive of anything in the app that should sound like that do I'm freaked out
+
+> right so..........
+> ..
+>
+> .... the evals were bad
+
+> Oh my freaking god! Don't tell me you micromanage the evals rather than just showing them the site
+
+> Do it again and follow the delegation guidance properly
+
+> I bet the translation prompts are wrong too

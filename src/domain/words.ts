@@ -351,6 +351,8 @@ const uiEn = {
     privacy: "Privacy",
     terms: "Terms",
     language: "Language",
+    backToAtlas: "Back to Meaning Atlas",
+    englishOnlyNotice: "The full text on this page is currently in English.",
     working: "Working...",
     retry: "Please try again",
     close: "Close",
@@ -490,6 +492,7 @@ const uiEn = {
     showEntry: "Show entry",
     hideEntry: "Hide",
     editEntry: "Edit",
+    editingEntry: "Edit entry",
     editPrivateOnly: "Only private entries can be edited.",
     invitesHeading: "Personal invites",
     invitesIntro: "Share an invite with a friend",
@@ -500,6 +503,17 @@ const uiEn = {
     deleteConfirm:
       "Permanently delete your entire account, including all private memories, photos and public pins?",
     exportStarting: "Preparing your JSON export...",
+  },
+  welcome: {
+    title: "The Meaning Machine",
+    lead: "The Meaning Machine is a collaborative project that invites you to share with the world what a good life means for you, what you find meaningful, and your hopes for 2027.",
+    body: "The Meaning Machine will make you an individual piece of artwork based on what you share. Share what you choose to the globe, where approved entries appear as illustrated map pins inspired by your contributions. As more contributions are added, the Meaning Machine will grow and create new explorable artistic representations of the full complexity and diversity of what is meaningful to the people around the world who have taken part in the project.",
+    credit:
+      "The Meaning Machine is a project by {author}, created as part of the {hackathon}. The theme of the hackathon is “What does the future you want look like?” Meaning Machine turns this question to all of you, to visualise what it could all mean together.",
+    authorName: "Yanqing Cheng (Qing)",
+    hackathonName: "Gemini New Year’s Hackathon 2027",
+    explore: "Explore the world",
+    contribute: "Contribute your own",
   },
 } as const;
 
@@ -518,6 +532,8 @@ export const ui: Record<SiteLocale, UiCopy> = {
       privacy: "隐私",
       terms: "条款",
       language: "语言",
+      backToAtlas: "返回意义地图",
+      englishOnlyNotice: "本页完整正文目前仅提供英文版。",
       working: "处理中...",
       retry: "请重试",
       close: "关闭",
@@ -654,6 +670,7 @@ export const ui: Record<SiteLocale, UiCopy> = {
       showEntry: "展开内容",
       hideEntry: "收起",
       editEntry: "编辑",
+      editingEntry: "编辑条目",
       editPrivateOnly: "只有私密条目可以编辑。",
       invitesHeading: "个人邀请",
       invitesIntro: "把邀请分享给朋友",
@@ -664,6 +681,17 @@ export const ui: Record<SiteLocale, UiCopy> = {
       deleteConfirm: "确定永久删除整个账户吗？包括所有私密回忆、照片和公开标记。",
       exportStarting: "正在准备 JSON 导出...",
     },
+    welcome: {
+      title: "The Meaning Machine",
+      lead: "The Meaning Machine 是一个协作项目，邀请你向世界分享：美好生活对你意味着什么、什么对你来说有意义，以及你对 2027 年的期盼。",
+      body: "The Meaning Machine 会根据你的分享为你创作一件专属画作。你也可以自由选择公开哪些内容，经审核后，它们会化作受你故事启发的手绘图标出现在这颗地球上。随着越来越多人加入，它也会不断生长，创造出新的可探索艺术形态，呈现世界各地参与者心中意义的全部丰富与多样。",
+      credit:
+        "The Meaning Machine 是由 {author} 发起的项目，创作于 {hackathon}。本次黑客松的主题是「你想要的未来是什么样的？」Meaning Machine 把这个问题交给大家，一起描绘它汇聚而成的模样。",
+      authorName: "Yanqing Cheng (Qing)",
+      hackathonName: "Gemini New Year’s Hackathon 2027",
+      explore: "探索世界",
+      contribute: "分享你的故事",
+    },
   },
   es: {
     common: {
@@ -672,6 +700,8 @@ export const ui: Record<SiteLocale, UiCopy> = {
       privacy: "Privacidad",
       terms: "Términos",
       language: "Idioma",
+      backToAtlas: "Volver al Atlas del sentido",
+      englishOnlyNotice: "El texto completo de esta página está disponible por ahora solo en inglés.",
       working: "Trabajando...",
       retry: "Inténtalo de nuevo",
       close: "Cerrar",
@@ -811,6 +841,7 @@ export const ui: Record<SiteLocale, UiCopy> = {
       showEntry: "Mostrar entrada",
       hideEntry: "Ocultar",
       editEntry: "Editar",
+      editingEntry: "Editar entrada",
       editPrivateOnly: "Solo se pueden editar las entradas privadas.",
       invitesHeading: "Invitaciones personales",
       invitesIntro: "Comparte una invitación con una amistad",
@@ -822,6 +853,17 @@ export const ui: Record<SiteLocale, UiCopy> = {
         "¿Eliminar tu cuenta para siempre, incluidos todos los recuerdos privados, fotos y puntos públicos?",
       exportStarting: "Preparando tu exportación JSON...",
     },
+    welcome: {
+      title: "The Meaning Machine",
+      lead: "The Meaning Machine es un proyecto colaborativo que te invita a compartir con el mundo qué significa una buena vida para ti, qué encuentras significativo y tus esperanzas para 2027.",
+      body: "The Meaning Machine creará una obra de arte individual basada en lo que compartas. Comparte en el globo solo lo que elijas: las entradas aprobadas aparecen como pines ilustrados inspirados en tus aportaciones. A medida que se sumen más historias, crecerá y creará nuevas representaciones artísticas explorables de toda la complejidad y diversidad de lo que tiene sentido para quienes participan en todo el mundo.",
+      credit:
+        "The Meaning Machine es un proyecto de {author}, creado en el marco del {hackathon}. El tema del hackatón es «¿Cómo es el futuro que quieres?». Meaning Machine dirige esta pregunta a todo el mundo para visualizar lo que puede significar en conjunto.",
+      authorName: "Yanqing Cheng (Qing)",
+      hackathonName: "Gemini New Year’s Hackathon 2027",
+      explore: "Explorar el mundo",
+      contribute: "Aportar lo tuyo",
+    },
   },
   ja: {
     common: {
@@ -830,6 +872,8 @@ export const ui: Record<SiteLocale, UiCopy> = {
       privacy: "プライバシー",
       terms: "利用規約",
       language: "言語",
+      backToAtlas: "意味の地図へ戻る",
+      englishOnlyNotice: "このページの全文は現在英語のみで提供しています。",
       working: "処理中...",
       retry: "もう一度お試しください",
       close: "閉じる",
@@ -969,6 +1013,7 @@ export const ui: Record<SiteLocale, UiCopy> = {
       showEntry: "開いて読む",
       hideEntry: "隠す",
       editEntry: "編集",
+      editingEntry: "項目を編集",
       editPrivateOnly: "編集できるのは非公開の項目だけです。",
       invitesHeading: "個人招待",
       invitesIntro: "友人に招待を共有する",
@@ -980,6 +1025,17 @@ export const ui: Record<SiteLocale, UiCopy> = {
         "非公開の思い出、写真、公開ピンを含め、アカウント全体を完全に削除しますか？",
       exportStarting: "JSON 書き出しを準備しています...",
     },
+    welcome: {
+      title: "The Meaning Machine",
+      lead: "The Meaning Machine は、あなたにとってのよい人生とは何か、何に意味を感じるか、そして 2027 年への願いを世界と分かち合うための協働プロジェクトです。",
+      body: "あなたが分かち合った言葉から、あなただけの一枚のアート作品が生まれます。地球儀に載せるものは自分で選べ、確認を経た項目がイラストのピンとして加わります。世界中の人々からの投稿が増えるにつれて、何が意味あるものなのか、その豊かさと多様性を探索できる新しいアート表現へと育っていきます。",
+      credit:
+        "The Meaning Machine は {author} によるプロジェクトで、{hackathon} の一環として制作されました。ハッカソンのテーマは「あなたが望む未来はどんな姿ですか？」。Meaning Machine はこの問いを世界中の皆さんに投げかけ、集まった思いがどんな景色を描くのかを視覚化します。",
+      authorName: "Yanqing Cheng (Qing)",
+      hackathonName: "Gemini New Year’s Hackathon 2027",
+      explore: "世界を探索する",
+      contribute: "自分の思いを寄せる",
+    },
   },
   fr: {
     common: {
@@ -988,6 +1044,8 @@ export const ui: Record<SiteLocale, UiCopy> = {
       privacy: "Confidentialité",
       terms: "Conditions",
       language: "Langue",
+      backToAtlas: "Retour à l’Atlas du sens",
+      englishOnlyNotice: "Le texte complet de cette page est actuellement disponible en anglais uniquement.",
       working: "En cours...",
       retry: "Veuillez réessayer",
       close: "Fermer",
@@ -1127,6 +1185,7 @@ export const ui: Record<SiteLocale, UiCopy> = {
       showEntry: "Afficher l’entrée",
       hideEntry: "Masquer",
       editEntry: "Modifier",
+      editingEntry: "Modifier l’entrée",
       editPrivateOnly: "Seules les entrées privées peuvent être modifiées.",
       invitesHeading: "Invitations personnelles",
       invitesIntro: "Partager une invitation avec un proche",
@@ -1137,6 +1196,17 @@ export const ui: Record<SiteLocale, UiCopy> = {
       deleteConfirm:
         "Supprimer définitivement tout votre compte, y compris vos souvenirs privés, photos et points publics ?",
       exportStarting: "Préparation de votre export JSON...",
+    },
+    welcome: {
+      title: "The Meaning Machine",
+      lead: "The Meaning Machine est un projet collaboratif qui vous invite à partager avec le monde ce qu’une belle vie signifie pour vous, ce qui a du sens à vos yeux et vos espoirs pour 2027.",
+      body: "The Meaning Machine créera pour vous une œuvre d’art unique à partir de ce que vous partagez. Partagez sur le globe ce que vous choisissez : les entrées approuvées y apparaissent comme des repères illustrés inspirés de vos contributions. À mesure que de nouvelles histoires s’ajoutent, le projet grandira pour créer de nouvelles représentations artistiques explorables de toute la richesse et la diversité de ce qui compte pour les participants du monde entier.",
+      credit:
+        "The Meaning Machine est un projet de {author}, créé dans le cadre du {hackathon}. Le thème du hackathon est « À quoi ressemble l’avenir que vous souhaitez ? ». Meaning Machine vous adresse cette question à tous, pour visualiser ce que tout cela pourrait signifier ensemble.",
+      authorName: "Yanqing Cheng (Qing)",
+      hackathonName: "Gemini New Year’s Hackathon 2027",
+      explore: "Explorer le monde",
+      contribute: "Apporter votre contribution",
     },
   },
 };

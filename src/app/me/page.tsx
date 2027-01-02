@@ -170,6 +170,21 @@ const KIND_RANK: Record<EntryKind, number> = {
   memory: 2,
 };
 
+const LOCKED_CONTRIBUTION_STATES = new Set<string>([
+  "pending_screening",
+  "pending_review",
+  "approved",
+]);
+
+function canEditPrivateEntry(entry: Entry, bundle: View): boolean {
+  const c = bundle.contribution;
+  return (
+    entry.visibility === "private" &&
+    !LOCKED_CONTRIBUTION_STATES.has(c.phase) &&
+    !LOCKED_CONTRIBUTION_STATES.has(c.review.status)
+  );
+}
+
 type EntryRow = {
   entry: Entry;
   bundle: View;
@@ -250,6 +265,11 @@ export default function Me() {
   const [uploadedPhoto, setUploadedPhoto] = useState<{ id: string; url: string } | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState("");
+
+  const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
+  const [editText, setEditText] = useState("");
+  const [editWhere, setEditWhere] = useState("");
+  const [editWhen, setEditWhen] = useState("");
 
   const [copiedInvite, setCopiedInvite] = useState<string | null>(null);
 
@@ -374,6 +394,7 @@ export default function Me() {
     if (activeViewIdRef.current !== null) {
       closeArtwork();
     }
+    setEditingEntryId(null);
     setComposerOpen(true);
     window.requestAnimationFrame(() => {
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -382,6 +403,36 @@ export default function Me() {
         block: "start",
       });
     });
+  }
+
+  function startEditingEntry(entry: Entry) {
+    setComposerOpen(false);
+    setEditingEntryId(entry.id);
+    setEditText(entry.rawText ?? "");
+    setEditWhere(entry.place?.publicLabel ?? entry.place?.originalText ?? "");
+    setEditWhen(entry.time?.originalText ?? "");
+  }
+
+  function cancelEditingEntry() {
+    setEditingEntryId(null);
+  }
+
+  async function handleSaveEntryEdit(entry: Entry) {
+    const trimmed = editText.trim();
+    if (!trimmed && entry.media.length === 0) return;
+    await api(
+      "me/entry",
+      {
+        entryId: entry.id,
+        expectedUpdatedAt: entry.updatedAt,
+        rawText: trimmed ? editText : null,
+        where: editWhere,
+        ...(entry.kind === "memory" ? { when: editWhen } : {}),
+      },
+      "PATCH",
+    );
+    setEditingEntryId(null);
+    await refresh();
   }
 
   async function handlePhotoSelect(file: File) {
@@ -474,6 +525,7 @@ export default function Me() {
 
   function openBundleArtwork(bundle: View) {
     setComposerOpen(false);
+    setEditingEntryId(null);
     activeViewIdRef.current = bundle.contribution.id;
     setArtworkBusy(false);
     setView(bundle);
@@ -712,6 +764,8 @@ export default function Me() {
                       const status = entryStatus(entry, bundle.contribution.phase, lang);
                       const isStandaloneUnpaintedMemory =
                         !entry.sprite.r2Key && !bundle.card;
+                      const editable = canEditPrivateEntry(entry, bundle);
+                      const isEditing = editable && editingEntryId === entry.id;
                       const entryPhotos = entry.media
                         .map((m) => ({ id: m.id, url: bundle.links[m.r2Key] }))
                         .filter((m): m is { id: string; url: string } => !!m.url);
@@ -746,33 +800,127 @@ export default function Me() {
                                 status={status.label}
                                 statusHref={status.href}
                               />
-                              <Words
-                                text={entry.rawText}
-                                lang={entry.originalLanguage}
-                                size="words"
-                              />
-                              {entryPhotos.length > 0 && (
-                                <div className={styles.photoGroup}>
-                                  {entryPhotos.map((photo) => (
-                                    <figure key={photo.id} className={styles.photoFrame}>
-                                      <img
-                                        className={styles.entryPhoto}
-                                        src={photo.url}
-                                        alt={u.common.memoryAlt}
-                                        loading="lazy"
-                                      />
-                                    </figure>
-                                  ))}
-                                </div>
-                              )}
-                              {isStandaloneUnpaintedMemory && (
-                                <button
-                                  type="button"
-                                  className={`quiet ${styles.entryAction}`}
-                                  onClick={() => openBundleArtwork(bundle)}
+                              {isEditing ? (
+                                <form
+                                  className={styles.entryEditor}
+                                  aria-label={u.me.editingEntry}
+                                  onSubmit={(e) => {
+                                    e.preventDefault();
+                                    void run(() => handleSaveEntryEdit(entry));
+                                  }}
                                 >
-                                  {u.contribute.paintSpriteWithKey}
-                                </button>
+                                  <WritingPage
+                                    value={editText}
+                                    onChange={setEditText}
+                                    lang={entry.originalLanguage}
+                                    siteLocale={lang}
+                                    ariaLabel={w.edit}
+                                    placeholder={u.contribute.writingPlaceholder}
+                                    maxLength={9010}
+                                    minRows={3}
+                                    autoFocusDesktop
+                                    disabled={busy}
+                                  />
+                                  {entryPhotos.length > 0 && (
+                                    <div className={styles.photoGroup}>
+                                      {entryPhotos.map((photo) => (
+                                        <figure key={photo.id} className={styles.photoFrame}>
+                                          <img
+                                            className={styles.entryPhoto}
+                                            src={photo.url}
+                                            alt={u.common.memoryAlt}
+                                            loading="lazy"
+                                          />
+                                        </figure>
+                                      ))}
+                                    </div>
+                                  )}
+                                  <div
+                                    className={
+                                      entry.kind === "memory"
+                                        ? styles.composerMetaGrid
+                                        : styles.entryEditorMetaSingle
+                                    }
+                                  >
+                                    {entry.kind === "memory" && (
+                                      <TimeField
+                                        lang={lang}
+                                        value={editWhen}
+                                        onChange={setEditWhen}
+                                        disabled={busy}
+                                      />
+                                    )}
+                                    <PlacePicker
+                                      kind={entry.kind}
+                                      lang={lang}
+                                      value={editWhere}
+                                      onChange={setEditWhere}
+                                      disabled={busy}
+                                    />
+                                  </div>
+                                  <div className={styles.composerActions}>
+                                    <button
+                                      type="submit"
+                                      disabled={
+                                        busy || (!editText.trim() && entry.media.length === 0)
+                                      }
+                                    >
+                                      {w.save}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="quiet"
+                                      disabled={busy}
+                                      onClick={cancelEditingEntry}
+                                    >
+                                      {u.common.cancel}
+                                    </button>
+                                  </div>
+                                </form>
+                              ) : (
+                                <>
+                                  <Words
+                                    text={entry.rawText}
+                                    lang={entry.originalLanguage}
+                                    size="words"
+                                  />
+                                  {entryPhotos.length > 0 && (
+                                    <div className={styles.photoGroup}>
+                                      {entryPhotos.map((photo) => (
+                                        <figure key={photo.id} className={styles.photoFrame}>
+                                          <img
+                                            className={styles.entryPhoto}
+                                            src={photo.url}
+                                            alt={u.common.memoryAlt}
+                                            loading="lazy"
+                                          />
+                                        </figure>
+                                      ))}
+                                    </div>
+                                  )}
+                                  {(editable || isStandaloneUnpaintedMemory) && (
+                                    <div className={styles.entryActions}>
+                                      {editable && (
+                                        <button
+                                          type="button"
+                                          className={`quiet ${styles.entryAction}`}
+                                          onClick={() => startEditingEntry(entry)}
+                                        >
+                                          {u.me.editEntry}
+                                        </button>
+                                      )}
+                                      {isStandaloneUnpaintedMemory && (
+                                        <button
+                                          type="button"
+                                          className={`quiet ${styles.entryAction}`}
+                                          onClick={() => openBundleArtwork(bundle)}
+                                        >
+                                          {u.contribute.paintSpriteWithKey}
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+                                </>
                               )}
                             </div>
                           </article>

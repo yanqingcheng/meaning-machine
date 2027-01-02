@@ -61,7 +61,7 @@ function Totals({ rows }: { rows: [string, number][] }) {
       </div>
     ))
   ) : (
-    <small>No events recorded.</small>
+    <small className={s.empty}>No events recorded.</small>
   );
 }
 
@@ -585,7 +585,8 @@ export default function Admin() {
     [stats, update] = useState<Stats>(),
     [ticket, mint] = useState(""),
     [copied, setCopied] = useState(false),
-    [saved, confirmSave] = useState("");
+    [saved, confirmSave] = useState(""),
+    [reviewNotice, setReviewNotice] = useState("");
   const { run, notice, busy } = useTask(),
     [hold, check] = useState<Record<string, boolean>>({});
   const [filter, select] = useState("pending");
@@ -651,10 +652,51 @@ export default function Admin() {
               <button aria-pressed={health} onClick={() => run(() => refresh(true))}>
                 Health, spread & runway
               </button>
+              <button
+                type="button"
+                className="outline"
+                onClick={() =>
+                  run(async () => {
+                    mint((await api<{ code: string }>("admin/invites", {})).code);
+                    setCopied(false);
+                  })
+                }
+              >
+                Create invite
+              </button>
               <button className="quiet" onClick={() => run(reset)}>
                 Sign out
               </button>
             </div>
+            {ticket && (
+              <div className={`row ${s.inviteBar}`} role="status">
+                <code>{ticket}</code>
+                <button
+                  type="button"
+                  className="quiet"
+                  onClick={() =>
+                    run(async () => {
+                      await navigator.clipboard.writeText(
+                        location.origin + "/contribute?invite=" + ticket,
+                      );
+                      setCopied(true);
+                    })
+                  }
+                >
+                  {copied ? "Link copied" : "Copy invite link"}
+                </button>
+                <button
+                  type="button"
+                  className="quiet"
+                  onClick={() => {
+                    mint("");
+                    setCopied(false);
+                  }}
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
             {health && stats ? (
               <>
                 <div className={s.saved} role="status">
@@ -670,32 +712,15 @@ export default function Admin() {
             ) : (
               queue && (
                 <>
-                  <button
-                    className="quiet"
-                    onClick={() =>
-                      run(async () => {
-                        mint((await api<{ code: string }>("admin/invites", {})).code);
-                        setCopied(false);
-                      })
-                    }
-                  >
-                    Create invite
-                  </button>{" "}
-                  {ticket && (
-                    <div className="row">
-                      <code>{ticket}</code>
+                  {reviewNotice && (
+                    <div className={s.noticeBanner} role="status">
+                      <p>{reviewNotice}</p>
                       <button
+                        type="button"
                         className="quiet"
-                        onClick={() =>
-                          run(async () => {
-                            await navigator.clipboard.writeText(
-                              location.origin + "/contribute?invite=" + ticket,
-                            );
-                            setCopied(true);
-                          })
-                        }
+                        onClick={() => setReviewNotice("")}
                       >
-                        {copied ? "Link copied" : "Copy invite link"}
+                        Dismiss
                       </button>
                     </div>
                   )}
@@ -750,12 +775,18 @@ export default function Admin() {
                     function action(name: string) {
                       return () =>
                         run(async () => {
+                          setReviewNotice("");
                           await api("admin/review/" + item.id, {
                             revision: item.revision,
                             action: name,
                             holdPhoto: !!hold[item.id],
                           });
                           await refresh();
+                          if (name === "unpublished") {
+                            setReviewNotice(
+                              "Unpublished. This submission is now private and has left the public queue.",
+                            );
+                          }
                         });
                     }
                     return (

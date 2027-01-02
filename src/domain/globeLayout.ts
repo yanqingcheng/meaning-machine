@@ -1,6 +1,7 @@
 export const COLOCATED_EPS_PX = 4;
 export const LEADER_LINE_MIN_PX = 18;
-export const CLUSTER_BADGE_MIN_SEP_PX = 36;
+export const CLUSTER_BADGE_MIN_SEP_PX = 32;
+export const CLUSTER_BADGE_SIBLING_MIN_SEP_PX = 36;
 
 export type LandHit = "own-country" | "land" | "ocean";
 
@@ -1137,18 +1138,20 @@ const BADGE_OFFSET_RINGS: ReadonlyArray<ReadonlyArray<readonly [number, number]>
   };
   return [
     [[0, 0] as const],
-    ringFromAngles(38, [-39, 0, -141, 39, 180, 141, -90, 90, -65, 65, -115, 115]),
-    evenRing(52, 16, -39),
-    evenRing(68, 16, -28),
-    evenRing(84, 20, -39),
+    ringFromAngles(32.2, [-39, 0, -141, 39, 180, 141, -90, 90, -65, 65, -115, 115]),
+    evenRing(44, 16, -39),
+    evenRing(58, 16, -28),
+    evenRing(74, 20, -39),
+    evenRing(90, 20, -28),
   ];
 })();
 
 /**
  * Finds the closest offset around a cluster anchor (ax, ay) inside the globe rim
- * that maintains >= minSep clearance from both placed sprites and previously
- * placed cluster badges. Falls back to the highest-clearance in-rim candidate
- * when no offset can satisfy full separation.
+ * that maintains >= minSep clearance from placed sprites (default 32px) and
+ * >= max(minSep, 36px) separation from previously placed cluster badges.
+ * Falls back to the highest-clearance in-rim candidate when no offset can
+ * satisfy full separation.
  */
 export function findClusterBadgePosition(
   ax: number,
@@ -1159,6 +1162,7 @@ export function findClusterBadgePosition(
   minSep = CLUSTER_BADGE_MIN_SEP_PX,
 ): { x: number; y: number } {
   const { cx, cy, maxRimR, width, height, viewportMargin = 22 } = bounds;
+  const badgeMinSep = Math.max(minSep, CLUSTER_BADGE_SIBLING_MIN_SEP_PX);
   let fallbackX = ax;
   let fallbackY = ay;
   let fallbackClearance = -1;
@@ -1179,15 +1183,17 @@ export function findClusterBadgePosition(
       if (Math.hypot(candX - cx, candY - cy) > maxRimR) continue;
       if (candX < 0 || candX > width || candY < 0 || candY > height) continue;
 
-      let minDist = Number.POSITIVE_INFINITY;
+      let minSpriteDist = Number.POSITIVE_INFINITY;
       for (let s = 0; s < placedSprites.length; s++) {
         const d = Math.hypot(placedSprites[s].x - candX, placedSprites[s].y - candY);
-        if (d < minDist) minDist = d;
+        if (d < minSpriteDist) minSpriteDist = d;
       }
+      let minBadgeDist = Number.POSITIVE_INFINITY;
       for (let b = 0; b < placedBadges.length; b++) {
         const d = Math.hypot(placedBadges[b].x - candX, placedBadges[b].y - candY);
-        if (d < minDist) minDist = d;
+        if (d < minBadgeDist) minBadgeDist = d;
       }
+      const minDist = Math.min(minSpriteDist, minBadgeDist);
 
       if (fallbackClearance < 0 || minDist > fallbackClearance + 1e-6) {
         fallbackClearance = minDist;
@@ -1195,7 +1201,7 @@ export function findClusterBadgePosition(
         fallbackY = candY;
       }
 
-      if (minDist < minSep) continue;
+      if (minSpriteDist < minSep || minBadgeDist < badgeMinSep) continue;
 
       const inInset =
         candX >= viewportMargin &&

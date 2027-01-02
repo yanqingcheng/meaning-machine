@@ -69,7 +69,7 @@ flowchart LR
 ### Component Roles
 - **Browser Views:**
   - **Public Atlas (`/`):** Landing page, read-only CDN client, zero login required. Switches between **Memories** (with time slider), **2027**, and **Ideal Life** planes; clear **"Add your own"** (or **"Your page"**) action.
-  - **Contribution Flow (`/contribute`):** Runs the 6-step flow ([docs/INTERVIEW-TEMPLATE.md](docs/INTERVIEW-TEMPLATE.md)): 3 anchor prompts (up to 4 memories + optional 2027 intention), time/place form, editable words & art prompts, card + sprite sheet painting, visual endorsement toggles, BYOK repaint, and legal/privacy confirmation.
+  - **Contribution Flow (`/contribute`):** Runs the 6-step flow ([INTERVIEW-TEMPLATE.md](INTERVIEW-TEMPLATE.md)): 3 anchor prompts (up to 4 memories + optional 2027 intention), time/place form, editable words & art prompts, card + sprite sheet painting, visual endorsement toggles, BYOK repaint, and legal/privacy confirmation.
   - **Personal Page (`/me`):** Card-tinted keepsake page showing card, sprites, entries, "+ Add a memory" (free text/photo; optional BYOK sprite), private return link, optional Google Sign-In link, unpublish, JSON data export, and full account delete.
   - **Owner Control Surface (`/admin`):** Phone-friendly **Review Queue** tab + **Health, Funnel & Spend Runway** tab, gated strictly to Qing's allowlisted Google UID.
 - **Pure Domain Core (`src/domain/`):** Zero-network TypeScript modules with fast unit tests: state transitions, anchor-prompt constants, Qing house-style prompt assembly, deterministic OKLCH pixel palette extraction (WCAG contrast clamped), sprite-sheet grid slicing coordinates, honest time/place normalization, and public-projection sanitizer.

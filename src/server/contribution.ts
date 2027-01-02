@@ -445,6 +445,7 @@ const threadLabel = z.string().trim().min(1).max(32);
 export const entryPatchSchema = z
   .strictObject({
     entryId: id,
+    expectedUpdatedAt: z.number().int().nonnegative().optional(),
     userThreads: z.array(threadLabel).max(8).optional(),
     handleWithCare: z.boolean().optional(),
     rawText: z.string().max(9010).nullable().optional(),
@@ -471,6 +472,13 @@ export async function updateEntry(uid: string, input: z.infer<typeof entryPatchS
     ensure(account?.ageConfirmed18Plus, "Start your contribution first", 403);
     const existing = await store.get("entries", input.entryId);
     ensure(existing && existing.ownerUid === uid, "Not found", 404);
+    if (input.expectedUpdatedAt !== undefined) {
+      ensure(
+        existing.updatedAt === input.expectedUpdatedAt,
+        "This entry changed in another tab. Reload to see the latest version.",
+        409,
+      );
+    }
     const existingContribution = existing.contributionId
       ? await store.get("contributions", existing.contributionId)
       : (await store.list("contributions", "ownerUid", uid)).find((c) =>
@@ -493,6 +501,13 @@ export async function updateEntry(uid: string, input: z.infer<typeof entryPatchS
     await requireAccount(tx, uid);
     const entry = await tx.get("entries", input.entryId);
     ensure(entry && entry.ownerUid === uid, "Not found", 404);
+    if (input.expectedUpdatedAt !== undefined) {
+      ensure(
+        entry.updatedAt === input.expectedUpdatedAt,
+        "This entry changed in another tab. Reload to see the latest version.",
+        409,
+      );
+    }
     const editingContent =
       input.rawText !== undefined || input.where !== undefined || input.when !== undefined;
     let editedContribution: Contribution | null = null;

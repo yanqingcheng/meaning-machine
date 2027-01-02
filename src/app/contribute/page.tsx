@@ -66,7 +66,7 @@ class AccountChangedError extends Error {}
 
 const contributeCopy: Record<SiteLocale, ContributeCopy> = {
   en: {
-    inviteReady: "Invitation ready",
+    inviteReady: "Invitation code entered",
     changeInvite: "Change",
     removeMemory: "Remove",
     photoSavedNote: "Your uploaded photo is attached. Choose a new file to replace it, or remove it.",
@@ -75,7 +75,7 @@ const contributeCopy: Record<SiteLocale, ContributeCopy> = {
       "Your signed-in account changed, so the previous draft was cleared. Please start again.",
   },
   "zh-Hans": {
-    inviteReady: "邀请已就绪",
+    inviteReady: "已填入邀请码",
     changeInvite: "更换",
     removeMemory: "移除",
     photoSavedNote: "已附上之前上传的照片。你可以选择新图片替换，或将其移除。",
@@ -83,7 +83,7 @@ const contributeCopy: Record<SiteLocale, ContributeCopy> = {
     accountChanged: "当前登录的账户已更改，之前的草稿已清除。请重新开始。",
   },
   es: {
-    inviteReady: "Invitación lista",
+    inviteReady: "Código de invitación introducido",
     changeInvite: "Cambiar",
     removeMemory: "Quitar",
     photoSavedNote: "Tu foto subida sigue adjunta. Elige otro archivo para cambiarla o quítala.",
@@ -92,7 +92,7 @@ const contributeCopy: Record<SiteLocale, ContributeCopy> = {
       "La cuenta iniciada cambió, así que se borró el borrador anterior. Por favor, empieza de nuevo.",
   },
   ja: {
-    inviteReady: "招待を確認しました",
+    inviteReady: "招待コードを入力しました",
     changeInvite: "変更",
     removeMemory: "削除",
     photoSavedNote: "アップロード済みの写真が添付されています。差し替えや削除もできます。",
@@ -101,7 +101,7 @@ const contributeCopy: Record<SiteLocale, ContributeCopy> = {
       "ログイン中のアカウントが変わったため、前の下書きを消去しました。最初からやり直してください。",
   },
   fr: {
-    inviteReady: "Invitation prête",
+    inviteReady: "Code d’invitation saisi",
     changeInvite: "Modifier",
     removeMemory: "Retirer",
     photoSavedNote: "Votre photo importée reste jointe. Choisissez un autre fichier pour la remplacer ou retirez-la.",

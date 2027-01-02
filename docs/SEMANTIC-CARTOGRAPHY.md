@@ -1,6 +1,6 @@
 # Semantic Cartography & Text Analysis (Provisional Exploration)
 
-`[Status: Living design exploration reflecting Qing's 2027-01-02 direction in docs/OWNER-LOG.md. Preserves diversity via "yes, and" architecture: one append-only mathematical substrate feeding multiple independent, navigable, code-painted lenses.]`
+`[Status: Pencilled-in design plan reflecting Qing's 2027-01-02 review in docs/OWNER-LOG.md. Five code-painted lens families (Archipelago, Three shores, Your perspective, The long walk, and Illustrated Word-Cloud / Shared Meaning Cloud) are pencilled in to build once we have a few dozen real contributions. Preserves both shared human commonality and individual diversity via "yes, and" architecture.]`
 
 ## 1. Design Stance: Hold Diversity, Never Collapse to Consensus
 
@@ -32,10 +32,12 @@ flowchart LR
   end
 
   subgraph Lenses["Layer 2: Independent Navigable Lenses (Code-Painted Canvas / WebGL)"]
-    L1["Illustrated Semantic Archipelago ('Map of the Community')"]
-    L2["Three-Plane Drift & Geography <-> Meaning Morph"]
-    L3["Your Perspective Lens (Ego-Centric Polar Atlas)"]
-    L4["Faceted Re-Sorting (Subject / Sensory Atmosphere / Scale & Frame)"]
+    L1["Archipelago ('Map of the Community')"]
+    L2["Three Shores (Memories <-> 2027 <-> Good Life)"]
+    L3["Your Perspective (Ego-Centric Polar Atlas)"]
+    L4["The Long Walk (Phone-Friendly Continuous Trail)"]
+    L5["Illustrated Meaning Cloud (Word-Cloud-Inspired Shared Anchors)"]
+    L6["Faceted Re-Sorting (Whole Story / Subject / Atmosphere / Scale & Frame)"]
   end
 
   Pub --> Embed --> GeoMath --> Proj
@@ -52,11 +54,12 @@ Everything computes asynchronously in `scripts/worker/` (Python) over approved `
 ### 3.1 Representation Layer (What We Embed)
 
 1. **Unified Multimodal Baseline (`gemini-embedding-2`):**
-   - Embed each entry's `originalText` (plus approved photo when present) onto the unit hypersphere $S^{d-1}$ using cosine distance.
+   - Embed each entry in a canonical English or language-agnostic semantic space (plus approved photo when present) onto the unit hypersphere $S^{d-1}$ using cosine distance, while always keeping contributors' verbatim `originalText` primary on screen.
    - Use **Matryoshka Representation Learning (MRL)**: retain full high-dimensional vectors (e.g. 3072D) in the worker archive and ship compact 256D/512D slices to the browser for instant client-side ego-centric distance math.
-2. **Language-Confound Audit & Debiasing:**
-   - Measure **Adjusted Mutual Information (AMI)** and Silhouette score between neighborhood clusters and `originalLanguage`.
-   - If language drives proximity more than meaning, compare native-language embeddings against canonical-English embeddings and apply **per-language mean-centering / whitening (All-but-the-Top)** on $S^{d-1}$ before re-normalizing.
+2. **Language-Confound Audit & English / Languageless Space (Approved by Qing):**
+   - Measure **Adjusted Mutual Information (AMI)** and same-language nearest-neighbour rate against `originalLanguage`.
+   - In our 48-story, 5-language synthetic benchmark (`multilingual-e5-base`), embedding raw original words put **76%** of nearest neighbours in the same language (vs. **19%** by chance), whereas comparing canonical English translations dropped that to **16%** (and per-language centering over-corrected to **4%** at small $N$).
+   - **Default approach:** compute semantic proximity over canonical English translations or a verified languageless space (re-verifying raw vs. translated on `gemini-embedding-2` once real seed data arrives). Original words always lead in every reading view and region label.
 3. **Multi-View Faceted Embeddings (Additive):**
    - One flat vector conflates *topic*, *sensory texture*, *sociality*, and *scale*.
    - Compute parallel instruction-conditioned (or structured facet) embeddings over the same entries for independent lenses:
@@ -76,6 +79,18 @@ Key mathematical guardrails:
 - **Hubness suppression:** High-dimensional spaces create "hub" entries (generic text close to everything). Requiring **Mutual k-NN** ($A \in N_k(B)$ and $B \in N_k(A)$) keeps resonance edges genuine.
 - **No synthetic theme-box naming:** Prefer `c-TF-IDF` verbatim contributor vocabulary (validated by contrastive separation against the rest of the corpus) over generic LLM category labels.
 - **Cross-plane vector field:** Because each contributor links `memory`, `wish_2027`, and `ideal` via `publicGroupId`, we compute per-person displacement vectors $\vec{v}_i = e_{\text{ideal}, i} - e_{\text{memory}, i}$ and cross-plane alignment across all three planes in one shared space. Short vectors trace *anchored / returning* meaning; long vectors trace *reaching / becoming*.
+
+### 3.3 Shared Commonality & Illustrated Word-Cloud Math
+
+Following David Chapman's *Meaningness*, meaning is idiosyncratic and lived inside each person's frame, yet usually anchored in deeply shared human experiences (morning rituals, food, water, rest, weather, care, friendship). To surface shared anchors without naive word-count traps (boilerplate stop words or splitting the same concept across languages):
+
+- **Cross-Lingual Concept Frequency (Document Frequency, not raw token count):** Extract concrete nouns, sensory motifs, and keyphrases from canonical English, merge near-synonymous phrases via embedding cosine similarity, and count **distinct contributors** sharing each anchor so one long entry cannot skew the cloud.
+- **Cross-Cultural Breadth (Shannon Entropy):** Measure how widely a shared anchor spreads across languages and countries, separating universal human anchors from local motifs.
+- **Plane Contrast via Weighted Log-Odds ("Fightin' Words", Monroe et al.):** Compare motif frequencies across **Memories**, **2027 Intentions**, and **Good Lives** using an informative Dirichlet prior so the cloud can smoothly swell or shrink words and charms to reveal what belongs distinctly to memory vs. near-term intention vs. an ordinary ideal day.
+- **Illustrated Word-Cloud-Inspired Presentations (In Code + Real Charms):**
+  - **Charm & Word Medley (Gouache Broadside):** Spiral/force-packed hand-set typography scaled by shared contributor frequency, interwoven with bouquets of real contributor charms belonging to each anchor, tinted by their OKLab `CardPalette` washes. Rarer personal frames nestle in smaller interstitial spaces rather than disappearing.
+  - **Multilingual Echoes:** Each major shared anchor displays or braids the real words contributors wrote across languages (e.g. `morning`, `清晨`, `朝`, `mañana`, `matin`).
+  - **Resonance Chorus on Tap:** Tapping any shared word or motif opens the chorus of distinct people worldwide who invoked it, side by side in their own words and frames, showing commonality and individuality at once.
 
 ---
 
@@ -168,6 +183,7 @@ interface SemanticAtlasArtifact {
 
 ## 6. Open Exploration Questions (Intentionally Kept Open)
 
+- **Target trigger:** Begin building the first live lenses once the atlas reaches **a few dozen approved real contributions** (starting from real `gemini-embedding-2` vectors rather than synthetic data), keeping all five pencilled-in lens families (**Archipelago**, **Three shores**, **Your perspective**, **The long walk**, and **Illustrated Meaning Cloud**) open side by side.
 - **Plane-specific visual worlds:** Should all three planes share one archipelago aesthetic, or adopt distinct code-painted metaphors (e.g. coastal terrain for Memories, sunlit valleys for Ideal Life, illustrated star chart for 2027 Intentions) while sharing exact coordinates?
 - **Zoom density & mobile ergonomics:** How many sprites should appear simultaneously on phone screens before gentle density thinning / rotation kicks in (paralleling the geographic globe's calm rotation rule)?
 - **Multimodal weighting:** When a memory includes both story and photograph, what blend of text vs. image embedding best preserves the contributor's subjective frame rather than surface photo similarity?

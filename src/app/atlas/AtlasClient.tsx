@@ -5,12 +5,36 @@ import { pickWander } from "../../domain/wander";
 import { api, Header, useLanguage } from "../client";
 import { formatHonestPlace } from "../ui/HonestLine";
 import { Icon } from "../ui/Icon";
+import { Mark } from "../ui/Mark";
 import { ReadingSheet } from "./ReadingSheet";
 import { SpinningGlobe, type FocusRequest } from "./SpinningGlobe";
 import { buildTimeStops, filterMemoriesByStop, TimeRibbon } from "./TimeRibbon";
 import styles from "./atlas.module.css";
 
 const PLANES: readonly EntryKind[] = ["memory", "wish_2027", "ideal"];
+const WELCOME_STORAGE_KEY = "mm_welcome_seen";
+const MODAL_FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function renderWelcomeCredit(template: string, authorName: string, hackathonName: string) {
+  return template.split(/(\{author\}|\{hackathon\})/g).map((part, index) => {
+    if (part === "{author}") {
+      return (
+        <a key={index} href="https://yanqingcheng.com">
+          {authorName}
+        </a>
+      );
+    }
+    if (part === "{hackathon}") {
+      return (
+        <a key={index} href="https://cerebralvalley.ai/e/gemini-new-year-hackathon">
+          {hackathonName}
+        </a>
+      );
+    }
+    return part;
+  });
+}
 
 const ATLAS_EXTRA: Record<
   SiteLocale,
@@ -26,7 +50,7 @@ const ATLAS_EXTRA: Record<
     readAsList: "Read as a list",
     aboutMap: "About this map",
     aboutColour:
-      "Every country takes its colour from the hand-painted contributions shared within it. Unpainted countries stay bare cotton paper until someone shares from there.",
+      "Every country takes its colour from the Gemini-painted contributions shared within it. Unpainted countries stay bare cotton paper until someone shares from there.",
     loadError: "Could not load the atlas right now.",
     showAllTime: "Show all time",
   },
@@ -34,7 +58,7 @@ const ATLAS_EXTRA: Record<
     readAsList: "以列表阅读",
     aboutMap: "关于这张地图",
     aboutColour:
-      "每个国家的色彩都来自当地分享者的手绘作品。尚未有人分享的国家保留着素白棉纸，等待被点亮。",
+      "每个国家的颜色，都取自人们在那里分享、由 Gemini 绘制的作品。还没有人分享的国家先留白，露出棉浆纸的本色。",
     loadError: "暂时无法加载地图。",
     showAllTime: "显示全部时间",
   },
@@ -42,7 +66,7 @@ const ATLAS_EXTRA: Record<
     readAsList: "Leer como lista",
     aboutMap: "Acerca de este mapa",
     aboutColour:
-      "Cada país toma su color de las aportaciones pintadas a mano compartidas en él. Los países sin entradas permanecen en papel de algodón blanco.",
+      "Cada país toma su color de las ilustraciones pintadas por Gemini a partir de lo que se comparte allí. Donde aún nadie ha compartido nada, el papel de algodón queda al natural.",
     loadError: "No se pudo cargar el atlas en este momento.",
     showAllTime: "Mostrar todo el tiempo",
   },
@@ -50,7 +74,7 @@ const ATLAS_EXTRA: Record<
     readAsList: "一覧で読む",
     aboutMap: "この地図について",
     aboutColour:
-      "それぞれの国は、そこに寄せられた手描きの絵から色を受け取ります。まだ投稿のない国は白い綿紙のまま残ります。",
+      "それぞれの国の色は、そこに寄せられた話をもとに Gemini が描いた絵から生まれます。まだ色のない国は、誰かがそこから話を寄せてくれるまで、まっさらなコットン紙のままです。",
     loadError: "いま地図を読み込めませんでした。",
     showAllTime: "すべての時代を表示",
   },
@@ -58,7 +82,7 @@ const ATLAS_EXTRA: Record<
     readAsList: "Lire en liste",
     aboutMap: "À propos de cette carte",
     aboutColour:
-      "Chaque pays prend sa couleur des contributions peintes à la main qui y sont partagées. Les pays sans contribution restent en papier coton blanc.",
+      "Chaque pays tire sa couleur des illustrations peintes par Gemini à partir de ce qui y est partagé. Là où personne n’a encore rien partagé, le papier de coton reste à nu.",
     loadError: "Impossible de charger l’atlas pour le moment.",
     showAllTime: "Afficher toutes les époques",
   },
@@ -101,6 +125,7 @@ export function AtlasClient({ initialPlane, initialPinId }: AtlasClientProps) {
   const [copiedSheet, setCopiedSheet] = useState<boolean>(false);
   const [aboutOpen, setAboutOpen] = useState<boolean>(false);
   const [listOpen, setListOpen] = useState<boolean>(false);
+  const [welcomeOpen, setWelcomeOpen] = useState<boolean>(false);
   const [unplacedExpanded, setUnplacedExpanded] = useState<boolean>(false);
   const [pillMetrics, setPillMetrics] = useState<{ left: number; width: number; ready: boolean }>({
     left: 0,
@@ -112,9 +137,14 @@ export function AtlasClient({ initialPlane, initialPinId }: AtlasClientProps) {
   const didDeepLinkFocusRef = useRef<boolean>(false);
   const focusNonceRef = useRef<number>(1);
   const aboutWrapRef = useRef<HTMLDivElement | null>(null);
+  const welcomeCardRef = useRef<HTMLDivElement | null>(null);
+  const welcomeReturnFocusRef = useRef<HTMLElement | null>(null);
+  const exploreBtnRef = useRef<HTMLButtonElement | null>(null);
   const titleBlockRef = useRef<HTMLDivElement | null>(null);
   const planeSwitchRef = useRef<HTMLDivElement | null>(null);
   const planeBtnRefs = useRef<Partial<Record<EntryKind, HTMLButtonElement | null>>>({});
+  const planeRef = useRef<EntryKind>(plane);
+  planeRef.current = plane;
 
   // INV-1: Public atlas reads ONLY atlas/snapshot.
   // INV-9: Sprites-only public atlas; discard pins without spriteUrl.
@@ -134,14 +164,112 @@ export function AtlasClient({ initialPlane, initialPinId }: AtlasClientProps) {
     }
   }, []);
 
+  const dismissWelcome = useCallback((restoreFocus = true) => {
+    setWelcomeOpen(false);
+    try {
+      localStorage.setItem(WELCOME_STORAGE_KEY, "1");
+    } catch {
+      // Ignore storage failures in restricted contexts
+    }
+    if (!restoreFocus) {
+      welcomeReturnFocusRef.current = null;
+      return;
+    }
+    const target = welcomeReturnFocusRef.current;
+    welcomeReturnFocusRef.current = null;
+    window.requestAnimationFrame(() => {
+      if (target && target !== document.body && target.isConnected) {
+        target.focus();
+      } else {
+        planeBtnRefs.current[planeRef.current]?.focus();
+      }
+    });
+  }, []);
+
   useEffect(() => {
-    setReturning(Boolean(localStorage.getItem("page")));
-    const savedTr = sessionStorage.getItem("atlas_translation") as SiteLocale | "" | null;
-    if (savedTr && locales.includes(savedTr)) {
-      setPreferredTranslation(savedTr);
+    let hasPage = false;
+    let welcomeSeen = false;
+    try {
+      hasPage = Boolean(localStorage.getItem("page"));
+      welcomeSeen = Boolean(localStorage.getItem(WELCOME_STORAGE_KEY));
+    } catch {
+      // Ignore storage failures in restricted contexts
+    }
+    setReturning(hasPage);
+    if (!hasPage && !initialPinId && !welcomeSeen) {
+      setWelcomeOpen(true);
+    }
+    try {
+      const savedTr = sessionStorage.getItem("atlas_translation") as SiteLocale | "" | null;
+      if (savedTr && locales.includes(savedTr)) {
+        setPreferredTranslation(savedTr);
+      }
+    } catch {
+      // Ignore storage failures in restricted contexts
     }
     void loadSnapshot();
-  }, [loadSnapshot]);
+  }, [loadSnapshot, initialPinId]);
+
+  useEffect(() => {
+    if (!welcomeOpen) return;
+    const prevActive = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (prevActive && prevActive !== document.body && !welcomeCardRef.current?.contains(prevActive)) {
+      welcomeReturnFocusRef.current = prevActive;
+    }
+    exploreBtnRef.current?.focus();
+
+    const getFocusables = (): HTMLElement[] => {
+      const dialog = welcomeCardRef.current;
+      if (!dialog) return [];
+      return Array.from(dialog.querySelectorAll<HTMLElement>(MODAL_FOCUSABLE_SELECTOR)).filter(
+        (el) => !el.hasAttribute("hidden") && el.getClientRects().length > 0,
+      );
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        dismissWelcome();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const dialog = welcomeCardRef.current;
+      if (!dialog) return;
+      const focusables = getFocusables();
+      if (focusables.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+      if (!active || !dialog.contains(active)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      } else if (e.shiftKey && active === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    const onFocusIn = (e: FocusEvent) => {
+      const dialog = welcomeCardRef.current;
+      if (!dialog || (e.target instanceof Node && dialog.contains(e.target))) return;
+      const focusables = getFocusables();
+      (exploreBtnRef.current ?? focusables[0])?.focus();
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    document.addEventListener("focusin", onFocusIn);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("focusin", onFocusIn);
+    };
+  }, [welcomeOpen, dismissWelcome]);
 
   // Keep URL back/forward navigation synced cleanly (so mobile Back closes Reading Sheet)
   useEffect(() => {
@@ -728,6 +856,66 @@ export function AtlasClient({ initialPlane, initialPinId }: AtlasClientProps) {
             </ul>
           )}
         </aside>
+      )}
+
+      {welcomeOpen && (
+        <div
+          className={styles.welcomeBackdrop}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) dismissWelcome();
+          }}
+        >
+          <div
+            ref={welcomeCardRef}
+            className={styles.welcomeCard}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="welcome-title"
+          >
+            <div className={styles.welcomeHeader}>
+              <div className={styles.welcomeBrand}>
+                <Mark size={26} />
+                <h2 id="welcome-title" className={styles.welcomeTitle}>
+                  {u.welcome.title}
+                </h2>
+              </div>
+              <button
+                type="button"
+                className={styles.welcomeClose}
+                aria-label={u.common.close}
+                onClick={() => dismissWelcome()}
+              >
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+            <p className={styles.welcomeLead}>{u.welcome.lead}</p>
+            <p className={styles.welcomeBody}>{u.welcome.body}</p>
+            <p className={styles.welcomeCredit}>
+              {renderWelcomeCredit(
+                u.welcome.credit,
+                u.welcome.authorName,
+                u.welcome.hackathonName,
+              )}
+            </p>
+            <div className={styles.welcomeActions}>
+              <button
+                ref={exploreBtnRef}
+                type="button"
+                className="cta"
+                onClick={() => dismissWelcome()}
+              >
+                {u.welcome.explore}
+              </button>
+              <a
+                className="cta outline"
+                href="/contribute"
+                onClick={() => dismissWelcome(false)}
+              >
+                {u.welcome.contribute}
+              </a>
+            </div>
+          </div>
+        </div>
       )}
 
       {activePin && (

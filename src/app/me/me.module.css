@@ -431,6 +431,13 @@
   border-radius: 0;
 }
 
+.entryActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s4);
+}
+
 .entryBody .entryAction {
   align-self: flex-start;
   padding-inline: 0;
@@ -440,6 +447,18 @@
 
 .entryBody .entryAction:hover:not(:disabled) {
   color: var(--ink);
+}
+
+.entryEditor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  margin: var(--s1) 0 0;
+  padding: 0;
+}
+
+.entryEditorMetaSingle {
+  max-width: 24rem;
 }
 
 /* Foot action area: + Add a memory + inline composer + invite tickets */

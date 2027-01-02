@@ -6,6 +6,7 @@ import world from "world-atlas/countries-110m.json";
 import { alpha2FromIsoNumeric } from "./globe";
 import {
   CLUSTER_BADGE_MIN_SEP_PX,
+  CLUSTER_BADGE_SIBLING_MIN_SEP_PX,
   advanceSpotSelections,
   computeLandFitSpots,
   computeMinSep,
@@ -118,7 +119,7 @@ describe("computeLandFitSpots + materializeSpotPlacements: strict land-fit & reg
     const ukAnchor = projection([-2, 54])!;
     const pins: LandFitPinInput[] = [
       {
-        id: "chessboard",
+        id: "uk-1",
         publicGroupId: "person-a",
         ax: ukAnchor[0],
         ay: ukAnchor[1],
@@ -127,7 +128,7 @@ describe("computeLandFitSpots + materializeSpotPlacements: strict land-fit & reg
         countryCode: "GB",
       },
       {
-        id: "turkey",
+        id: "uk-2",
         publicGroupId: "person-a",
         ax: ukAnchor[0],
         ay: ukAnchor[1],
@@ -149,7 +150,7 @@ describe("computeLandFitSpots + materializeSpotPlacements: strict land-fit & reg
     expect(spots).toHaveLength(1);
     expect(spots[0].capacity).toBe(1);
     expect(spots[0].overflowCount).toBe(1);
-    expect(spots[0].pool.map((p) => p.id)).toEqual(["chessboard", "turkey"]);
+    expect(spots[0].pool.map((p) => p.id)).toEqual(["uk-1", "uk-2"]);
     expect(spots[0].slots).toHaveLength(1);
     expect(spots[0].slots[0].x).toBeCloseTo(ukAnchor[0], 4);
     expect(spots[0].slots[0].y).toBeCloseTo(ukAnchor[1], 4);
@@ -186,7 +187,7 @@ describe("computeLandFitSpots + materializeSpotPlacements: strict land-fit & reg
       const ukAnchor = projection([-2, 54])!;
       const pins: LandFitPinInput[] = [
         {
-          id: "chessboard",
+          id: "uk-1",
           publicGroupId: "person-a",
           ax: ukAnchor[0],
           ay: ukAnchor[1],
@@ -195,7 +196,7 @@ describe("computeLandFitSpots + materializeSpotPlacements: strict land-fit & reg
           countryCode: "GB",
         },
         {
-          id: "turkey",
+          id: "uk-2",
           publicGroupId: "person-a",
           ax: ukAnchor[0],
           ay: ukAnchor[1],
@@ -441,7 +442,7 @@ describe("computeLandFitSpots + materializeSpotPlacements: strict land-fit & reg
 
     const pins: LandFitPinInput[] = [
       {
-        id: "chessboard",
+        id: "uk-1",
         publicGroupId: "person-a",
         ax: startUkAnchor[0],
         ay: startUkAnchor[1],
@@ -450,7 +451,7 @@ describe("computeLandFitSpots + materializeSpotPlacements: strict land-fit & reg
         countryCode: "GB",
       },
       {
-        id: "turkey",
+        id: "uk-2",
         publicGroupId: "person-a",
         ax: startUkAnchor[0],
         ay: startUkAnchor[1],
@@ -817,20 +818,20 @@ describe("computeLandFitSpots + materializeSpotPlacements: strict land-fit & reg
 describe("spot rotation helpers: fair person-first, no-immediate-repeat sampling", () => {
   it("alternates cleanly on a 2-pin UK pool with capacity 1 regardless of RNG values", () => {
     const spot = {
-      key: "spot:chessboard|turkey",
+      key: "spot:uk-1|uk-2",
       capacity: 1,
       pool: [
-        { id: "chessboard", publicGroupId: "qing" },
-        { id: "turkey", publicGroupId: "qing" },
+        { id: "uk-1", publicGroupId: "person-a" },
+        { id: "uk-2", publicGroupId: "person-a" },
       ],
     };
 
     for (const fixedRng of [0, 0.25, 0.5, 0.99]) {
-      const tick1 = selectSpotVisibleIds(spot, ["chessboard"], null, () => fixedRng);
-      expect(tick1).toEqual(["turkey"]);
+      const tick1 = selectSpotVisibleIds(spot, ["uk-1"], null, () => fixedRng);
+      expect(tick1).toEqual(["uk-2"]);
 
       const tick2 = selectSpotVisibleIds(spot, tick1, null, () => fixedRng);
-      expect(tick2).toEqual(["chessboard"]);
+      expect(tick2).toEqual(["uk-1"]);
     }
   });
 
@@ -934,8 +935,8 @@ describe("spot rotation helpers: fair person-first, no-immediate-repeat sampling
         key: "spot:uk-overflow",
         capacity: 1,
         pool: [
-          { id: "chessboard", publicGroupId: "qing" },
-          { id: "turkey", publicGroupId: "qing" },
+          { id: "uk-1", publicGroupId: "person-a" },
+          { id: "uk-2", publicGroupId: "person-a" },
         ],
       },
     ];
@@ -943,13 +944,13 @@ describe("spot rotation helpers: fair person-first, no-immediate-repeat sampling
     const initial = new Map<string, string[]>([
       ["spot:solo", ["solo-1"]],
       ["spot:pair-fits", ["us-1", "us-2"]],
-      ["spot:uk-overflow", ["chessboard"]],
+      ["spot:uk-overflow", ["uk-1"]],
     ]);
 
     const afterTick = advanceSpotSelections(spots, initial, null, () => 0.5);
     expect(afterTick.get("spot:solo")).toEqual(["solo-1"]);
     expect(afterTick.get("spot:pair-fits")).toEqual(["us-1", "us-2"]);
-    expect(afterTick.get("spot:uk-overflow")).toEqual(["turkey"]);
+    expect(afterTick.get("spot:uk-overflow")).toEqual(["uk-2"]);
   });
 
   it("preserves staying charm slot indices on rotation and preserves existing charms when capacity grows", () => {
@@ -1078,7 +1079,7 @@ describe("cluster badge placement and max-zoom cycling", () => {
       }
       for (const prev of placedBadges) {
         expect(Math.hypot(pos.x - prev.x, pos.y - prev.y)).toBeGreaterThanOrEqual(
-          CLUSTER_BADGE_MIN_SEP_PX - 1e-6,
+          CLUSTER_BADGE_SIBLING_MIN_SEP_PX - 1e-6,
         );
       }
       placedBadges.push(pos);

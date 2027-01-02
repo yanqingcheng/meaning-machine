@@ -1291,3 +1291,116 @@ it("invokes Turnstile challenge on PATCH draft, PATCH me/entry, and POST me/memo
     challengeSpy.mockRestore();
   }
 });
+
+it("includes keepsake card URL in admin queue and publishes cardImageUrl and cardThumbUrl when endorsed", async () => {
+  const token = demoToken();
+  await api("session", { age: true, lang: "en", code: "", source: "direct" }, token);
+  let b: Bundle = await api(
+    "draft",
+    {
+      lang: "en",
+      items: [
+        { slot: "ideal", text: "Morning light over a wooden table.", where: "Kyoto, Japan", when: "" },
+        { slot: "memory0", text: "Tea steam in winter.", where: "Kyoto, Japan", when: "2022" },
+      ],
+    },
+    token,
+  );
+  const id = b.contribution.id;
+  for (const kind of ["card", "sheet"]) {
+    b = await api(
+      "paint",
+      { id, revision: b.contribution.revision, kind, idempotencyKey: `card-e2e-${kind}` },
+      token,
+    );
+  }
+
+  b = await api(
+    "submit",
+    {
+      id,
+      revision: b.contribution.revision,
+      public: true,
+      rights: true,
+      name: "K.M.",
+      sprites: [b.entries[0].id],
+      photos: [],
+      cardOK: true,
+      includeCard: true,
+    },
+    token,
+  );
+
+  const pending = await api("admin/queue");
+  const queued = pending.queue.find((item: { id: string; card: string | null }) => item.id === id);
+  expect(queued).toBeTruthy();
+  expect(queued.card).toBeTruthy();
+  expect(typeof queued.card).toBe("string");
+
+  const review = "admin/review/" + id;
+  await api(review, { action: "screen", revision: b.contribution.revision, holdPhoto: false });
+  const fresh = await store.atomic((tx) => load(tx, id));
+  await api(review, { action: "approved", revision: fresh.contribution.revision, holdPhoto: false });
+
+  const pins: PublicAtlasPin[] = await api("atlas/snapshot");
+  const pin = pins.find((p) => p.id === b.entries[0].publicId);
+  expect(pin).toBeTruthy();
+  expect(pin!.cardImageUrl).toBeTruthy();
+  expect(pin!.cardThumbUrl).toBeTruthy();
+  expect(await read(pin!.cardImageUrl!.replace("/api/assets/", ""))).toBeInstanceOf(Buffer);
+  expect(await read(pin!.cardThumbUrl!.replace("/api/assets/", ""))).toBeInstanceOf(Buffer);
+});
+
+it("rejects stale cross-tab PATCH me/entry when expectedUpdatedAt does not match", async () => {
+  const token = demoToken();
+  await api("session", { age: true, lang: "en", code: "", source: "direct" }, token);
+  const b: Bundle = await api(
+    "draft",
+    {
+      lang: "en",
+      items: [
+        { slot: "ideal", text: "Quiet sunlit garden.", where: "Kyoto, Japan", when: "" },
+        { slot: "memory0", text: "Original memory text.", where: "Kyoto, Japan", when: "2020" },
+      ],
+    },
+    token,
+  );
+  const mem = b.entries[1];
+  const initialUpdatedAt = mem.updatedAt;
+
+  // Tab A saves updated words first
+  const updated = await api(
+    "me/entry",
+    {
+      entryId: mem.id,
+      expectedUpdatedAt: initialUpdatedAt,
+      rawText: "Updated words from Tab A.",
+      where: "Kyoto, Japan",
+      when: "2020",
+    },
+    token,
+    "PATCH",
+  );
+  expect(updated.entry.rawText).toBe("Updated words from Tab A.");
+  expect(updated.entry.updatedAt).toBeGreaterThan(initialUpdatedAt);
+
+  // Tab B still holds initialUpdatedAt and submits old words with a new date -> 409
+  await expect(
+    api(
+      "me/entry",
+      {
+        entryId: mem.id,
+        expectedUpdatedAt: initialUpdatedAt,
+        rawText: "Original memory text.",
+        where: "Kyoto, Japan",
+        when: "2021",
+      },
+      token,
+      "PATCH",
+    ),
+  ).rejects.toThrow("409");
+
+  const stored = await store.atomic((tx) => tx.get("entries", mem.id));
+  expect(stored?.rawText).toBe("Updated words from Tab A.");
+  expect(stored?.time?.originalText).toBe("2020");
+});
