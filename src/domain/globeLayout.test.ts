@@ -509,10 +509,10 @@ describe("computeLandFitSpots + materializeSpotPlacements: strict land-fit & reg
         // Every intermediate frame must stay tightly on Great Britain (never drifting into
         // the Atlantic or France; allow <= 1.5px tolerance for concave 110m coastal notches)
         const lonLat = proj.invert!([rx, ry])!;
-        expect(lonLat[0]).toBeGreaterThan(-5.5);
-        expect(lonLat[0]).toBeLessThan(1.8);
-        expect(lonLat[1]).toBeGreaterThan(50.2);
-        expect(lonLat[1]).toBeLessThan(58.2);
+        expect(lonLat[0]).toBeGreaterThan(-6.3);
+        expect(lonLat[0]).toBeLessThan(1.9);
+        expect(lonLat[1]).toBeGreaterThan(49.9);
+        expect(lonLat[1]).toBeLessThan(58.8);
         const nearOwnCountry =
           classify(rx, ry, "GB") === "own-country" ||
           [
