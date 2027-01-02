@@ -34,7 +34,6 @@ header,
 footer,
 nav,
 .row,
-.atlasControls,
 .check,
 .brand {
   display: flex;
@@ -53,6 +52,12 @@ header a,
 nav a,
 .cta {
   text-decoration: none;
+}
+
+header a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 
 .brand {
@@ -447,131 +452,6 @@ meter {
   color: #FCFDFD;
 }
 
-/* Legacy compatibility rules for current Wave 1 Atlas page until Wave 2B replaces it */
-.atlas {
-  --paper: #060D19;
-  --sea: #0B182A;
-  --land: #20384B;
-  --coast: #4E6C80;
-  --ink: #EEF2F3;
-  --muted: #A6B8C4;
-  --lamp: #F2C380;
-  --focus: var(--lamp);
-  --mark-sun: var(--lamp);
-  min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  background: var(--sea);
-  color: var(--ink);
-  overflow: hidden;
-}
-
-.atlasTitle {
-  text-align: center;
-  position: relative;
-  z-index: 1;
-}
-
-.atlasTitle h1 {
-  font-size: var(--t-title);
-  margin: 0.08em 0 0.25em;
-}
-
-.atlasTitle .kicker {
-  color: var(--muted);
-  margin: var(--s1);
-}
-
-.switch {
-  margin: auto;
-  justify-content: center;
-  gap: var(--s1);
-}
-
-.switch button {
-  color: var(--muted);
-  background: transparent;
-  border: 0;
-  min-height: 44px;
-  padding: 0 var(--s4);
-}
-
-.switch button[aria-pressed="true"] {
-  color: var(--ink);
-  background: var(--land);
-  box-shadow: inset 0 0 0 1px var(--coast);
-}
-
-.atlas .cta {
-  background: var(--lamp);
-  color: #14252E;
-}
-
-.atlas .cta:hover {
-  background: color-mix(in srgb, var(--lamp) 92%, white);
-}
-
-.viewport {
-  overflow: auto;
-  scrollbar-width: thin;
-}
-
-.map {
-  position: relative;
-  width: min(96%, 118vh, 1400px);
-  margin: 1.5vh auto;
-  aspect-ratio: 1200/610;
-}
-
-.map svg {
-  width: 100%;
-  height: 100%;
-}
-
-.pin,
-.unplaced {
-  padding: 0;
-  background: transparent;
-  min-width: 44px;
-  min-height: 44px;
-}
-
-.pin {
-  position: absolute;
-  width: clamp(46px, 5vw, 68px);
-  translate: -50% -50%;
-  transition: transform var(--fast) var(--ease);
-}
-
-.pin:hover,
-.pin:focus-visible {
-  transform: scale(1.12);
-  z-index: 2;
-}
-
-.unplaced img {
-  width: 48px;
-}
-
-.atlasControls {
-  justify-content: center;
-  gap: var(--s5);
-  padding: 0 var(--s4);
-}
-
-.atlasControls label {
-  display: flex;
-  align-items: center;
-  gap: var(--s4);
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-input[type="range"] {
-  accent-color: var(--lamp, var(--ink));
-  width: clamp(110px, 22vw, 350px);
-}
-
 dialog {
   --ink: #14252E;
   --paper: #F4F6F7;
@@ -619,28 +499,8 @@ dialog::backdrop {
   .brandName {
     display: none;
   }
-  .atlasTitle {
-    margin-top: 2vh;
-  }
-  .atlasControls {
-    gap: var(--s2);
-  }
-  .map {
-    width: 96%;
-    margin: 4vh auto;
-  }
-  .pin {
-    width: 44px;
-  }
-  .switch button {
-    padding: 0 var(--s3);
-  }
   .row {
     gap: var(--s2);
-  }
-  .atlasControls label {
-    justify-content: center;
-    width: 100%;
   }
 }
 

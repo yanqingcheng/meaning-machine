@@ -8,7 +8,7 @@ import { random, recordFailure, requireAccount, type User } from "./auth";
 import { reserve, spend } from "./auth/budget";
 import { today, track } from "./telemetry";
 import { imageModel, paint, screenSubjects } from "./gemini";
-import { cardFiles, put, remove, split, spriteColors } from "./media";
+import { cardFiles, hasVisiblePixels, put, remove, split, spriteColors } from "./media";
 export const paintSchema = z.strictObject({
   id,
   revision: id,
@@ -110,13 +110,18 @@ export async function render(user: User, input: z.infer<typeof paintSchema>, key
       const slices = await split(bytes, subjects.length),
         sheetKey = dest();
       await put(sheetKey, await (await import("sharp")).default(bytes).webp().toBuffer());
-      const keys: string[] = [];
-      const palettes: CardPalette[] = [];
+      const keys: (string | null)[] = [];
+      const palettes: (CardPalette | null)[] = [];
       for (const slice of slices) {
-        const path = dest();
-        await put(path, slice);
-        keys.push(path);
-        palettes.push(await spriteColors(slice));
+        if (await hasVisiblePixels(slice)) {
+          const path = dest();
+          await put(path, slice);
+          keys.push(path);
+          palettes.push(await spriteColors(slice));
+        } else {
+          keys.push(null);
+          palettes.push(null);
+        }
       }
       apply = ({ sheet, entries }) => {
         ensure(sheet);

@@ -450,6 +450,9 @@ const uiEn = {
     endorseHelper:
       "Inspect each painted image before deciding. Nothing is published without your visual approval.",
     endorseRequiredHint: "Select at least one sprite to submit to the atlas.",
+    publishSpriteAndWords: "OK to publish this sprite and these words",
+    emptySpriteNote:
+      "This sprite came out blank and cannot go on the atlas. You can keep these words private or repaint with your own key.",
   },
   me: {
     emptyState: "Open your private return link to recover an existing collection, or start a new one.",
@@ -608,6 +611,9 @@ export const ui: Record<SiteLocale, UiCopy> = {
       versionPrefix: "版本",
       endorseHelper: "请在决定前逐一查看画作。未经你亲眼确认，任何内容都不会公开。",
       endorseRequiredHint: "至少选择一个图标才能提交到地图。",
+      publishSpriteAndWords: "同意公开这个图标和这段文字",
+      emptySpriteNote:
+        "这个图标画成了空白，无法放到地图上。你可以把这段文字设为私密，或用自己的密钥重画。",
     },
     me: {
       emptyState: "打开你的私人返回链接以恢复已有收藏，或开始新的记录。",
@@ -759,6 +765,9 @@ export const ui: Record<SiteLocale, UiCopy> = {
       endorseHelper:
         "Revisa cada imagen pintada antes de decidir. Nada se publica sin tu visto bueno visual.",
       endorseRequiredHint: "Elige al menos un icono para enviarlo al atlas.",
+      publishSpriteAndWords: "Autorizo publicar este icono y estas palabras",
+      emptySpriteNote:
+        "Este icono salió en blanco y no puede publicarse en el atlas. Puedes mantener estas palabras en privado o repintar con tu propia clave.",
     },
     me: {
       emptyState: "Abre tu enlace privado para recuperar una colección existente o empieza una nueva.",
@@ -911,6 +920,9 @@ export const ui: Record<SiteLocale, UiCopy> = {
       endorseHelper:
         "決める前にそれぞれの絵を確認してください。あなたが目で見て承認しない限り公開されません。",
       endorseRequiredHint: "地図に投稿するには、絵を1つ以上選んでください。",
+      publishSpriteAndWords: "この絵と言葉の公開を許可する",
+      emptySpriteNote:
+        "この絵は白紙になったため地図には載せられません。言葉は非公開のまま保存するか、ご自身のキーで描き直すことができます。",
     },
     me: {
       emptyState: "既存のコレクションを開くには専用リンクを使うか、新しく始めてください。",
@@ -1063,6 +1075,9 @@ export const ui: Record<SiteLocale, UiCopy> = {
       endorseHelper:
         "Examinez chaque image peinte avant de décider. Rien n’est publié sans votre validation visuelle.",
       endorseRequiredHint: "Choisissez au moins une icône pour soumettre à l’atlas.",
+      publishSpriteAndWords: "Autoriser la publication de cette icône et de ces mots",
+      emptySpriteNote:
+        "Cette icône est sortie vide et ne peut pas apparaître sur l’atlas. Vous pouvez garder ces mots privés ou repeindre avec votre propre clé.",
     },
     me: {
       emptyState: "Ouvrez votre lien privé pour retrouver une collection existante, ou commencez-en une nouvelle.",

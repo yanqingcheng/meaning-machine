@@ -35,6 +35,7 @@ async function rebuild() {
 }
 async function copy(b: Bundle, group: string) {
   const pins: PublicAtlasPin[] = [];
+  const pinsByEntryId = new Map<string, PublicAtlasPin>();
   const { entries, card } = submitted(b);
   for (const e of entries) {
     const initial = project(b, e, group, (k) => publicUrl(path(e.publicId, k)));
@@ -55,8 +56,22 @@ async function copy(b: Bundle, group: string) {
     }
     if (pin.photoUrl) await move(e.media[0].r2Key, "photo");
     pins.push(pin);
+    pinsByEntryId.set(e.id, pin);
   }
   ensure(pins.length);
+  for (const e of b.entries) {
+    const pin = pinsByEntryId.get(e.id);
+    if (!pin) {
+      await Promise.all(["sprite", "card", "thumb", "photo"].map((k) => remove(path(e.publicId, k))));
+      continue;
+    }
+    if (!pin.cardImageUrl) {
+      await Promise.all([remove(path(e.publicId, "card")), remove(path(e.publicId, "thumb"))]);
+    }
+    if (!pin.photoUrl) {
+      await remove(path(e.publicId, "photo"));
+    }
+  }
   return pins;
 }
 async function eraseImages(b: Bundle) {
@@ -114,7 +129,7 @@ export async function decide(
           })
         : [];
     // Keep the previous state retryable until both public representations have changed.
-    if (down) await eraseImages(b);
+    if (action !== "approved") await eraseImages(b);
     await store.atomic(async (tx) => {
       ensure((await tx.get("contributions", cid))?.revision === revision);
       for (const e of b.entries) tx.remove("public_entries", e.publicId);

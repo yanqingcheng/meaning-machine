@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { EntryKind, SiteLocale } from "../../domain/model";
+import { locales, type EntryKind, type SiteLocale } from "../../domain/model";
 import { places, searchPlaces, type PlaceOption } from "../../domain/places";
 import { ui, words } from "../../domain/words";
 import { Icon } from "./Icon";
@@ -26,7 +26,10 @@ type LocalizedPlace = {
   option: PlaceOption;
   displayLabel: string;
   secondaryLabel: string | null;
-  foldedLocalized: string;
+  foldedDisplay: string;
+  foldedRegion: string;
+  foldedAllRegions: string[];
+  foldedSearch: string;
 };
 
 type ComboboxChoice = {
@@ -72,9 +75,27 @@ export function PlacePicker({
 
   const localizedIndex = useMemo<LocalizedPlace[]>(() => {
     const names = makeRegionNames(lang);
+    const allNames = locales
+      .map((loc) => makeRegionNames(loc))
+      .filter((dn): dn is Intl.DisplayNames => dn !== null);
+
     return places.map((option) => {
-      const regionName =
-        names && option.code ? (names.of(option.code) ?? "") : "";
+      const regionName = names && option.code ? (names.of(option.code) ?? "") : "";
+      const allRegionSet = new Set<string>();
+      if (regionName) {
+        const foldedCurrent = foldQuery(regionName);
+        if (foldedCurrent) allRegionSet.add(foldedCurrent);
+      }
+      if (option.code) {
+        for (const dn of allNames) {
+          const localized = dn.of(option.code);
+          if (localized) {
+            const folded = foldQuery(localized);
+            if (folded) allRegionSet.add(folded);
+          }
+        }
+      }
+      const foldedAllRegions = [...allRegionSet];
       const isLocalizedCountry =
         lang !== "en" &&
         option.precision === "country" &&
@@ -85,18 +106,20 @@ export function PlacePicker({
         option.precision !== "country" &&
         !!regionName &&
         !option.label.includes(regionName);
+      const displayLabel = isLocalizedCountry ? regionName : option.label;
 
       return {
         option,
-        displayLabel: isLocalizedCountry ? regionName : option.label,
+        displayLabel,
         secondaryLabel: isLocalizedCountry
           ? option.label
           : showCountryMeta
             ? regionName
             : null,
-        foldedLocalized: foldQuery(
-          isLocalizedCountry ? `${regionName} ${option.label}` : `${option.label} ${regionName}`,
-        ),
+        foldedDisplay: foldQuery(displayLabel),
+        foldedRegion: foldQuery(regionName),
+        foldedAllRegions,
+        foldedSearch: foldQuery(`${displayLabel} ${option.label} ${foldedAllRegions.join(" ")}`),
       };
     });
   }, [lang]);
@@ -127,45 +150,72 @@ export function PlacePicker({
         .filter((item): item is LocalizedPlace => !!item);
     }
 
-    const baseMatches = searchPlaces(trimmed, 16);
-    const seen = new Set<string>();
-    const combined: LocalizedPlace[] = [];
-
-    for (const opt of baseMatches) {
-      const entry = byExactLabel.get(opt.label);
-      if (entry && !seen.has(opt.label)) {
-        seen.add(opt.label);
-        combined.push(entry);
-      }
-    }
-
     const folded = foldQuery(trimmed);
-    if (folded) {
-      const tokens = folded.split(/\s+/);
-      const extra: Array<{ score: number; item: LocalizedPlace }> = [];
-      for (const item of localizedIndex) {
-        if (seen.has(item.option.label)) continue;
-        const primary = foldQuery(item.displayLabel);
-        let score = -1;
-        if (primary === folded) score = 0;
-        else if (primary.startsWith(folded)) score = 1;
-        else if (item.option.precision === "country" && item.foldedLocalized.includes(folded))
-          score = 2;
-        else if (tokens.every((t) => item.foldedLocalized.includes(t))) score = 3;
-        if (score >= 0) extra.push({ score, item });
+    const tokens = folded ? folded.split(/\s+/).filter(Boolean) : [];
+    const ranked = new Map<string, { score: number; baseRank: number; item: LocalizedPlace }>();
+    const addCandidate = (item: LocalizedPlace, score: number, baseRank: number) => {
+      const prev = ranked.get(item.option.label);
+      if (!prev || score < prev.score || (score === prev.score && baseRank < prev.baseRank)) {
+        ranked.set(item.option.label, { score, baseRank, item });
       }
-      extra.sort(
-        (a, b) =>
-          a.score - b.score || a.item.displayLabel.localeCompare(b.item.displayLabel, lang),
-      );
-      for (const { item } of extra) {
-        if (combined.length >= 16) break;
-        seen.add(item.option.label);
-        combined.push(item);
+    };
+
+    const baseMatches = searchPlaces(trimmed, places.length);
+    baseMatches.forEach((opt, idx) => {
+      const item = byExactLabel.get(opt.label);
+      if (!item) return;
+      const foldedLabel = foldQuery(opt.label);
+      let score = 4;
+      if (folded && foldedLabel === folded) score = 0;
+      else if (folded && foldedLabel.startsWith(folded)) score = 1;
+      else if (folded && foldedLabel.includes(" " + folded)) score = 2;
+      else if (folded && foldedLabel.includes(folded)) score = 3;
+      addCandidate(item, score, idx);
+    });
+
+    if (folded) {
+      for (const item of localizedIndex) {
+        const isCountry = item.option.precision === "country";
+        let score = -1;
+        if (
+          item.foldedDisplay === folded ||
+          (isCountry && item.foldedAllRegions.includes(folded))
+        ) {
+          score = 0;
+        } else if (
+          item.foldedDisplay.startsWith(folded) ||
+          (isCountry && item.foldedAllRegions.some((r) => r.startsWith(folded)))
+        ) {
+          score = 1;
+        } else if (
+          item.foldedDisplay.includes(" " + folded) ||
+          (item.foldedRegion && item.foldedRegion === folded) ||
+          item.foldedAllRegions.includes(folded)
+        ) {
+          score = 2;
+        } else if (
+          item.foldedDisplay.includes(folded) ||
+          (isCountry && item.foldedAllRegions.some((r) => r.includes(folded)))
+        ) {
+          score = 3;
+        } else if (item.foldedAllRegions.some((r) => r.startsWith(folded))) {
+          score = 4;
+        } else if (tokens.length > 0 && tokens.every((t) => item.foldedSearch.includes(t))) {
+          score = 5;
+        }
+        if (score >= 0) addCandidate(item, score, places.length);
       }
     }
 
-    return combined.slice(0, 16);
+    return [...ranked.values()]
+      .sort(
+        (a, b) =>
+          a.score - b.score ||
+          a.baseRank - b.baseRank ||
+          a.item.displayLabel.localeCompare(b.item.displayLabel, lang),
+      )
+      .slice(0, 16)
+      .map((entry) => entry.item);
   }, [query, byExactLabel, localizedIndex, lang]);
 
   const choices = useMemo<ComboboxChoice[]>(() => {

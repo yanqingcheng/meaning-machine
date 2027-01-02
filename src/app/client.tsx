@@ -60,6 +60,9 @@ export async function reset() {
   }
   localStorage.removeItem("demo");
   localStorage.removeItem("page");
+  try {
+    sessionStorage.removeItem("mm_draft_v1");
+  } catch {}
   location.assign("/");
 }
 export async function restore(token: string) {
@@ -71,6 +74,9 @@ export async function restore(token: string) {
     await sdk.signInWithCustomToken(auth, result.token);
   }
   localStorage.setItem("page", "1");
+  try {
+    sessionStorage.removeItem("mm_draft_v1");
+  } catch {}
   location.replace("/me");
 }
 export async function hasSession() {
@@ -157,16 +163,25 @@ export async function api<T = unknown>(
   if (!res.ok) throw new RequestError(result.error || "Request failed", res.status);
   return result;
 }
-export function useTask() {
+function resolveTaskLocale(lang?: SiteLocale): SiteLocale {
+  if (lang && locales.includes(lang)) return lang;
+  if (typeof document !== "undefined") {
+    const docLang = document.documentElement.lang as SiteLocale;
+    if (locales.includes(docLang)) return docLang;
+  }
+  return "en";
+}
+export function useTask(lang?: SiteLocale) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const resolvedLang = resolveTaskLocale(lang);
   async function run(fn: () => Promise<void>) {
     setError("");
     setBusy(true);
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Please try again");
+      setError(e instanceof Error ? e.message : ui[resolveTaskLocale(lang)].common.retry);
     } finally {
       setBusy(false);
     }
@@ -178,7 +193,7 @@ export function useTask() {
     run,
     notice: (
       <div aria-live="polite">
-        {busy && <p className="pending">Working...</p>}
+        {busy && <p className="pending">{ui[resolvedLang].common.working}</p>}
         {error && <p role="alert">{error}</p>}
       </div>
     ),

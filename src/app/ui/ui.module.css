@@ -59,6 +59,11 @@
   font-weight: 380;
 }
 
+.wordsLead:lang(zh),
+.wordsLead:lang(ja) {
+  line-height: 1.55;
+}
+
 /* Honest metadata line */
 .honestLine {
   display: flex;

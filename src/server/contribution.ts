@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { locales, type Bundle, type Entry, type InterviewTurn, type SiteLocale } from "../domain/model";
+import { locales, type Bundle, type Contribution, type Entry, type InterviewTurn, type SiteLocale } from "../domain/model";
 import { grid, honestTime, limits, transition } from "../domain/policy";
 import { anchors } from "../domain/words";
 import { place } from "../domain/places";
@@ -354,6 +354,7 @@ export async function updateEntry(uid: string, input: z.infer<typeof entryPatchS
     ensure(entry && entry.ownerUid === uid, "Not found", 404);
     const editingContent =
       input.rawText !== undefined || input.where !== undefined || input.when !== undefined;
+    let editedContribution: Contribution | null = null;
     if (editingContent) {
       const contribution = entry.contributionId
         ? await tx.get("contributions", entry.contributionId)
@@ -382,6 +383,7 @@ export async function updateEntry(uid: string, input: z.infer<typeof entryPatchS
       if (input.when !== undefined) {
         entry.time = entry.kind === "memory" ? honestTime(input.when) : null;
       }
+      editedContribution = contribution;
     }
     if (input.userThreads !== undefined) {
       const seen = new Set<string>();
@@ -395,8 +397,14 @@ export async function updateEntry(uid: string, input: z.infer<typeof entryPatchS
     if (input.handleWithCare !== undefined) {
       entry.personal.handleWithCare = input.handleWithCare;
     }
-    entry.updatedAt = Date.now();
+    const now = Date.now();
+    entry.updatedAt = now;
     tx.put("entries", entry.id, entry);
+    if (editedContribution) {
+      editedContribution.revision = crypto.randomUUID();
+      editedContribution.updatedAt = now;
+      tx.put("contributions", editedContribution.id, editedContribution);
+    }
     return entry;
   });
 }
