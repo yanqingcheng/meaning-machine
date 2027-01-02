@@ -107,6 +107,7 @@ export function AtlasClient({ initialPlane, initialPinId }: AtlasClientProps) {
   const didDeepLinkFocusRef = useRef<boolean>(false);
   const focusNonceRef = useRef<number>(1);
   const aboutWrapRef = useRef<HTMLDivElement | null>(null);
+  const titleBlockRef = useRef<HTMLDivElement | null>(null);
 
   // INV-1: Public atlas reads ONLY atlas/snapshot.
   // INV-9: Sprites-only public atlas; discard pins without spriteUrl.
@@ -400,7 +401,7 @@ export function AtlasClient({ initialPlane, initialPinId }: AtlasClientProps) {
       </div>
 
       <div className={styles.viewport}>
-        <div className={styles.titleBlock}>
+        <div ref={titleBlockRef} className={styles.titleBlock}>
           <h1 className={styles.atlasTitle}>{u.atlas.title}</h1>
           <p className={styles.planeSubtitle}>{u.atlas.planes[plane]}</p>
         </div>
@@ -418,6 +419,7 @@ export function AtlasClient({ initialPlane, initialPinId }: AtlasClientProps) {
           activePinId={activePin?.id ?? null}
           sheetOpen={Boolean(activePin)}
           focusRequest={focusRequest}
+          titleBlockRef={titleBlockRef}
           onSelectPin={(pin) => handleSelectPin(pin, true)}
           onSpriteBroken={handleSpriteBroken}
         />

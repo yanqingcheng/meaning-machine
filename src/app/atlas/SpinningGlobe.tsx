@@ -8,6 +8,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
+  type RefObject,
 } from "react";
 import { geoDistance, geoGraticule, geoOrthographic, geoPath } from "d3-geo";
 import { feature, mesh } from "topojson-client";
@@ -337,6 +338,7 @@ export type SpinningGlobeProps = {
   activePinId: string | null;
   sheetOpen: boolean;
   focusRequest: FocusRequest | null;
+  titleBlockRef?: RefObject<HTMLDivElement | null>;
   onSelectPin: (pin: PublicAtlasPin) => void;
   onSpriteBroken: (pinId: string) => void;
 };
@@ -369,6 +371,7 @@ export function SpinningGlobe({
   activePinId,
   sheetOpen,
   focusRequest,
+  titleBlockRef,
   onSelectPin,
   onSpriteBroken,
 }: SpinningGlobeProps) {
@@ -456,17 +459,40 @@ export function SpinningGlobe({
 
   const getGlobeMetrics = useCallback((width: number, height: number, isSheetOpen: boolean) => {
     const isDesktop = width >= 960;
-    const measuredSheetW = sheetProbeRef.current?.getBoundingClientRect().width ?? 0;
-    const sheetW = measuredSheetW > 0 ? measuredSheetW : clamp(width * 0.26, 328, 392);
-    const sheetReserve = isDesktop && isSheetOpen ? sheetW + 40 : 0;
-    const availW = Math.max(220, width - sheetReserve);
+    const isPhone = width <= 640;
+
+    if (isDesktop && isSheetOpen) {
+      const measuredSheetW = sheetProbeRef.current?.getBoundingClientRect().width ?? 0;
+      const sheetW = measuredSheetW > 0 ? measuredSheetW : clamp(width * 0.26, 328, 392);
+      const sheetReserve = sheetW + 40;
+      const availW = Math.max(220, width - sheetReserve);
+
+      const stageRect = stageRef.current?.getBoundingClientRect();
+      const titleRect = titleBlockRef?.current?.getBoundingClientRect();
+      const measuredTitleBottom =
+        stageRect && titleRect && titleRect.height > 0
+          ? Math.max(0, titleRect.bottom - stageRect.top)
+          : 118;
+
+      const topReserve = clamp(measuredTitleBottom + 14, 108, Math.max(108, height * 0.34));
+      const bottomReserve = 16;
+      const availH = Math.max(120, height - topReserve - bottomReserve);
+
+      const baseRadius = Math.max(56, Math.min(availW * 0.4, availH * 0.49, 305));
+      const cx = Math.max(baseRadius + 24, availW * 0.5);
+      const cy = topReserve + availH * 0.5;
+      return { cx, cy, baseRadius };
+    }
+
     const baseRadius = isDesktop
-      ? Math.max(56, Math.min(availW * 0.42, height * 0.43, 330))
-      : Math.max(56, Math.min(width * 0.44, height * 0.43, 250));
-    const cx = isDesktop && isSheetOpen ? Math.max(baseRadius + 20, availW * 0.5) : width * 0.5;
-    const cy = height * 0.5;
+      ? Math.max(56, Math.min(width * 0.42, height * 0.43, 330))
+      : isPhone
+        ? Math.max(56, Math.min(width * 0.41, height * 0.41, 230))
+        : Math.max(56, Math.min(width * 0.43, height * 0.42, 250));
+    const cx = width * 0.5;
+    const cy = isPhone ? height * 0.485 : height * 0.5;
     return { cx, cy, baseRadius };
-  }, []);
+  }, [titleBlockRef]);
 
   const renderFrame = useCallback((): boolean => {
     const canvas = canvasRef.current;
@@ -831,7 +857,7 @@ export function SpinningGlobe({
         continue;
       }
 
-      // Honest place visual cue on canvas
+      // Honest place visual cue on canvas for region-level entries
       if (place.precision === "region") {
         const pigment = pinPigment(pin);
         const poolR = clamp(18 * Math.sqrt(zoom), 14, 30);
@@ -842,17 +868,6 @@ export function SpinningGlobe({
         ctx.beginPath();
         ctx.arc(ax, ay, poolR, 0, Math.PI * 2);
         ctx.fill();
-      } else if (place.precision === "city") {
-        ctx.save();
-        ctx.globalAlpha = 0.85 * fade;
-        ctx.beginPath();
-        ctx.arc(ax, ay, 2.7, 0, Math.PI * 2);
-        ctx.fillStyle = "#14252E";
-        ctx.fill();
-        ctx.lineWidth = 1.25;
-        ctx.strokeStyle = "#FCFDFD";
-        ctx.stroke();
-        ctx.restore();
       }
 
       anchors.push({ pin, ax, ay, fade, visible: true });
@@ -982,8 +997,9 @@ export function SpinningGlobe({
         sy = cy + (sy - cy) * pull;
       }
 
-      // Delicate leader line if a city sprite nudged noticeably from its ink dot
-      if (item.pin.place?.precision === "city" && Math.hypot(sx - item.ax, sy - item.ay) > 16) {
+      // Delicate leader line + hand-inked city dot/ring only when collision spacing displaced the sprite
+      const displacement = Math.hypot(sx - item.ax, sy - item.ay);
+      if (item.pin.place?.precision === "city" && displacement > 10) {
         ctx.save();
         ctx.globalAlpha = 0.34 * item.fade;
         ctx.beginPath();
@@ -992,6 +1008,17 @@ export function SpinningGlobe({
         ctx.strokeStyle = "#3E515C";
         ctx.lineWidth = 0.9;
         ctx.setLineDash([2, 2.5]);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.save();
+        ctx.globalAlpha = 0.85 * item.fade;
+        ctx.beginPath();
+        ctx.arc(item.ax, item.ay, 2.7, 0, Math.PI * 2);
+        ctx.fillStyle = "#14252E";
+        ctx.fill();
+        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = "#FCFDFD";
         ctx.stroke();
         ctx.restore();
       }
@@ -1219,7 +1246,7 @@ export function SpinningGlobe({
   // Re-render canvas whenever data, layout size, or visible sprites update
   useEffect(() => {
     renderAndSettle();
-  }, [renderAndSettle, size, washes, shownPins, clusters, sheetOpen, activePinId]);
+  }, [renderAndSettle, size, washes, shownPins, clusters, sheetOpen, activePinId, lang, plane]);
 
   // Clean up any active animation frame on unmount
   useEffect(() => {
@@ -1651,7 +1678,7 @@ export function SpinningGlobe({
       <div className={styles.globeControls}>
         <button
           type="button"
-          className={styles.globeBtn}
+          className={`${styles.globeBtn} ${styles.globeZoomBtn}`}
           aria-label={u.atlas.zoomIn}
           title={u.atlas.zoomIn}
           onClick={handleZoomIn}
@@ -1660,7 +1687,7 @@ export function SpinningGlobe({
         </button>
         <button
           type="button"
-          className={styles.globeBtn}
+          className={`${styles.globeBtn} ${styles.globeZoomBtn}`}
           aria-label={u.atlas.zoomOut}
           title={u.atlas.zoomOut}
           onClick={handleZoomOut}
