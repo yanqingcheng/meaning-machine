@@ -249,7 +249,11 @@ export function AtlasClient({ initialPlane, initialPinId }: AtlasClientProps) {
     setTimeStopIndex(0);
     setActivePinId(null);
     setUnplacedExpanded(false);
-    window.history.replaceState({ plane: nextPlane, pin: null }, "", buildAtlasUrl(nextPlane, null));
+    window.history.replaceState(
+      { atlasPinPushed: false, plane: nextPlane, pin: null },
+      "",
+      buildAtlasUrl(nextPlane, null),
+    );
   }, []);
 
   const handleSelectPin = useCallback(
@@ -271,10 +275,31 @@ export function AtlasClient({ initialPlane, initialPinId }: AtlasClientProps) {
         requestFocusOnPin(pin);
       }
       const nextUrl = buildAtlasUrl(targetPlane, pin.id);
+      const currentState = window.history.state as
+        | { atlasPinPushed?: boolean; originPlane?: EntryKind }
+        | null;
       if (activePinId) {
-        window.history.replaceState({ plane: targetPlane, pin: pin.id }, "", nextUrl);
+        window.history.replaceState(
+          {
+            atlasPinPushed: Boolean(currentState?.atlasPinPushed),
+            originPlane: currentState?.originPlane ?? plane,
+            plane: targetPlane,
+            pin: pin.id,
+          },
+          "",
+          nextUrl,
+        );
       } else {
-        window.history.pushState({ plane: targetPlane, pin: pin.id }, "", nextUrl);
+        window.history.pushState(
+          {
+            atlasPinPushed: true,
+            originPlane: plane,
+            plane: targetPlane,
+            pin: pin.id,
+          },
+          "",
+          nextUrl,
+        );
       }
     },
     [plane, clampedStopIndex, visiblePins, activePinId, requestFocusOnPin],
@@ -282,7 +307,18 @@ export function AtlasClient({ initialPlane, initialPinId }: AtlasClientProps) {
 
   const handleCloseSheet = useCallback(() => {
     setActivePinId(null);
-    window.history.replaceState({ plane, pin: null }, "", buildAtlasUrl(plane, null));
+    const currentState = window.history.state as
+      | { atlasPinPushed?: boolean; originPlane?: EntryKind }
+      | null;
+    if (currentState?.atlasPinPushed && currentState.originPlane === plane) {
+      window.history.back();
+      return;
+    }
+    window.history.replaceState(
+      { atlasPinPushed: false, plane, pin: null },
+      "",
+      buildAtlasUrl(plane, null),
+    );
   }, [plane]);
 
   const handleWander = useCallback(() => {
@@ -345,10 +381,14 @@ export function AtlasClient({ initialPlane, initialPinId }: AtlasClientProps) {
           <button
             type="button"
             className={styles.headerShare}
+            aria-label={copiedHeader ? u.common.copied : u.common.share}
+            title={copiedHeader ? u.common.copied : u.common.share}
             onClick={() => void shareCurrentUrl("header")}
           >
             <Icon name={copiedHeader ? "check" : "share"} size={15} />
-            <span>{copiedHeader ? u.common.copied : u.common.share}</span>
+            <span className={styles.headerShareLabel}>
+              {copiedHeader ? u.common.copied : u.common.share}
+            </span>
           </button>
           <a
             className={`cta ${styles.headerCta}`}
@@ -361,7 +401,7 @@ export function AtlasClient({ initialPlane, initialPinId }: AtlasClientProps) {
 
       <div className={styles.viewport}>
         <div className={styles.titleBlock}>
-          <h1>{u.atlas.title}</h1>
+          <h1 className={styles.atlasTitle}>{u.atlas.title}</h1>
           <p className={styles.planeSubtitle}>{u.atlas.planes[plane]}</p>
         </div>
 
@@ -373,6 +413,7 @@ export function AtlasClient({ initialPlane, initialPinId }: AtlasClientProps) {
 
         <SpinningGlobe
           pins={visiblePins}
+          plane={plane}
           lang={lang}
           activePinId={activePin?.id ?? null}
           sheetOpen={Boolean(activePin)}
@@ -418,7 +459,7 @@ export function AtlasClient({ initialPlane, initialPinId }: AtlasClientProps) {
           }
         >
           <div className={styles.controlsRow}>
-            <div className={styles.planeSwitch} role="radiogroup" aria-label={u.atlas.title}>
+            <div className={styles.planeSwitch} role="group" aria-label={u.atlas.title}>
               {PLANES.map((k, idx) => (
                 <span key={k} style={{ display: "contents" }}>
                   {idx > 0 && <span className={styles.planeDivider} aria-hidden="true" />}
