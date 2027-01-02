@@ -318,7 +318,7 @@ for (const c of countries) {
     code: c.cca2,
     lat,
     lng,
-    km: Math.max(25, Math.round(Math.sqrt(c.area))),
+    km: Math.max(25, Number.isFinite(c.area) && c.area > 0 ? Math.round(Math.sqrt(c.area)) : 25),
     precision: "country",
   });
 }
