@@ -283,6 +283,17 @@ export async function create(uid: string, { items, lang }: z.infer<typeof draftS
   };
   await store.atomic(async (tx) => {
     const u = await requireAccount(tx, uid);
+    if (!later) {
+      for (const i of items) {
+        if (!i.attemptId) continue;
+        const turn = await tx.get("turns", turnKey(uid, { slot: i.slot, attemptId: i.attemptId }));
+        ensure(
+          turn?.ownerUid === uid,
+          "This answer is no longer available. Start a new answer.",
+          409,
+        );
+      }
+    }
     u.stats.entriesCount += entries.length;
     if (!later)
       for (const i of items)
@@ -452,6 +463,9 @@ export const entryPatchSchema = z
 const lockedContributionStates = new Set(["pending_screening", "pending_review", "approved"]);
 export async function updateEntry(uid: string, input: z.infer<typeof entryPatchSchema>) {
   let resolvedPlace: HonestPlace | null | undefined;
+  let capturedUpdatedAt: number | undefined;
+  let capturedContributionId: string | null = null;
+  let capturedRevision: string | null = null;
   if (input.where !== undefined) {
     const account = await store.get("contributors", uid);
     ensure(account?.ageConfirmed18Plus, "Start your contribution first", 403);
@@ -468,6 +482,9 @@ export async function updateEntry(uid: string, input: z.infer<typeof entryPatchS
         (lockedContributionStates.has(existingContribution.phase) ||
           lockedContributionStates.has(existingContribution.review.status)));
     ensure(!existingLocked, "Only private entries can be edited", 409);
+    capturedUpdatedAt = existing.updatedAt;
+    capturedContributionId = existingContribution?.id ?? null;
+    capturedRevision = existingContribution?.revision ?? null;
     [resolvedPlace] = await resolveHonestPlaces([
       { kind: existing.kind, where: input.where, existing: existing.place },
     ]);
@@ -491,6 +508,15 @@ export async function updateEntry(uid: string, input: z.infer<typeof entryPatchS
           (lockedContributionStates.has(contribution.phase) ||
             lockedContributionStates.has(contribution.review.status)));
       ensure(!locked, "Only private entries can be edited", 409);
+      if (input.where !== undefined) {
+        ensure(
+          entry.updatedAt === capturedUpdatedAt &&
+            (contribution?.id ?? null) === capturedContributionId &&
+            (capturedContributionId === null || contribution?.revision === capturedRevision),
+          "This entry changed while saving. Please try again.",
+          409,
+        );
+      }
       if (input.rawText !== undefined) {
         const nextText = input.rawText && input.rawText.trim() ? input.rawText : null;
         ensure(nextText || entry.media.length, "Add words or a photo", 400);
@@ -517,7 +543,7 @@ export async function updateEntry(uid: string, input: z.infer<typeof entryPatchS
     if (input.handleWithCare !== undefined) {
       entry.personal.handleWithCare = input.handleWithCare;
     }
-    const now = Date.now();
+    const now = Math.max(Date.now(), entry.updatedAt + 1);
     entry.updatedAt = now;
     tx.put("entries", entry.id, entry);
     if (editedContribution) {

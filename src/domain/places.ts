@@ -298,8 +298,20 @@ const extras: ExtraRow[] = [
 ];
 
 const countryNameByCode = new Map<string, string>();
+const countryPlaceByCode = new Map<string, PlaceOption>();
 for (const c of countries) {
-  if (c.cca2 && c.name?.common) countryNameByCode.set(c.cca2, c.name.common);
+  if (!c.cca2 || !c.name?.common) continue;
+  countryNameByCode.set(c.cca2, c.name.common);
+  const [lat, lng] = c.latlng;
+  if (!Number.isFinite(lat + lng)) continue;
+  countryPlaceByCode.set(c.cca2, {
+    label: c.name.common,
+    code: c.cca2,
+    lat,
+    lng,
+    km: Math.max(25, Number.isFinite(c.area) && c.area > 0 ? Math.round(Math.sqrt(c.area)) : 25),
+    precision: "country",
+  });
 }
 
 const seen = new Set<string>();
@@ -352,6 +364,7 @@ const byLabel = new Map<string, PlaceOption>();
 const searchIndex = places.map((option) => {
   byLabel.set(option.label, option);
   const foldedLabel = fold(option.label);
+  const foldedPrimary = fold(option.label.split(",")[0] ?? "");
   const countryName = option.code ? countryNameByCode.get(option.code) ?? "" : "";
   const foldedCountry = fold(countryName);
   const foldedAll = foldedCountry && !foldedLabel.includes(foldedCountry)
@@ -360,6 +373,7 @@ const searchIndex = places.map((option) => {
   return {
     option,
     foldedLabel,
+    foldedPrimary,
     foldedCountry,
     foldedAll,
     codeLower: option.code?.toLowerCase() ?? "",
@@ -417,20 +431,35 @@ export function tryExactPlace(kind: EntryKind, label: string): HonestPlace | nul
   };
 }
 
+const COARSE_FORBIDDEN_DIGITS = /[0-9\uFF10-\uFF19]/;
+const COARSE_FORBIDDEN_CONTACT = /@|https?:\/\/|www\.|mailto:/i;
+const COARSE_FORBIDDEN_COORDS = /[°′″]|[(\uFF08][^)\uFF09]*[^\p{L}\s][^)\uFF09]*[)\uFF09]/u;
+const COARSE_FORBIDDEN_MARKERS =
+  /\b(street|road|rd\.?|avenue|ave\.?|boulevard|blvd\.?|lane|ln\.?|drive|dr\.?(?!\s+congo\b)|court|ct\.?|close|way|terrace|alley|flat|apartment|apt\.?|suite|unit|floor|house|postcode|zip\s*code)\b/i;
+const COARSE_FORBIDDEN_ST = /(?<!^)\bst(?:\.(?!\w)|(?=\s*(?:,|$)))/i;
+
+export function isCoarsePublicLabel(label: string): boolean {
+  const trimmed = label.replace(/\s+/g, " ").trim();
+  if (!trimmed || trimmed.length > 80) return false;
+  if (byLabel.has(trimmed)) return true;
+  if (COARSE_FORBIDDEN_DIGITS.test(trimmed)) return false;
+  if (COARSE_FORBIDDEN_CONTACT.test(trimmed)) return false;
+  if (COARSE_FORBIDDEN_COORDS.test(trimmed)) return false;
+  if (COARSE_FORBIDDEN_MARKERS.test(trimmed)) return false;
+  if (COARSE_FORBIDDEN_ST.test(trimmed)) return false;
+  return true;
+}
+
 export function matchClosePlace(raw: string): ResolvedPlaceInput | null {
   const trimmed = raw.trim();
   if (trimmed.length < 3) return null;
   const q = fold(trimmed);
   if (q.length < 3) return null;
-  const [match] = searchPlaces(trimmed, 1);
+  const match =
+    searchIndex.find((item) => item.foldedLabel === q)?.option ??
+    searchIndex.find((item) => item.foldedPrimary.length >= 3 && item.foldedPrimary === q)?.option ??
+    searchIndex.find((item) => item.option.precision === "country" && item.foldedCountry === q)?.option;
   if (!match) return null;
-  const foldedLabel = fold(match.label);
-  const foldedPrimary = fold(match.label.split(",")[0] ?? "");
-  const clearMatch =
-    foldedLabel === q ||
-    (foldedPrimary.length >= 3 && foldedPrimary === q) ||
-    (q.length >= 4 && foldedLabel.startsWith(q));
-  if (!clearMatch) return null;
   return {
     publicLabel: match.label,
     countryCode: match.code,
@@ -478,6 +507,20 @@ export function coerceHonestPlace(
   const rawCode =
     typeof resolved.countryCode === "string" ? resolved.countryCode.trim().toUpperCase() : "";
   const countryCode = rawCode && countryNameByCode.has(rawCode) ? rawCode : null;
+  if (!isCoarsePublicLabel(publicLabel)) {
+    const fallback = countryCode ? countryPlaceByCode.get(countryCode) : undefined;
+    if (!fallback) return null;
+    return {
+      originalText: originalText.trim() || null,
+      publicLabel: fallback.label,
+      countryCode: fallback.code,
+      lat: roundCoarseCoord(fallback.lat),
+      lng: roundCoarseCoord(fallback.lng),
+      precision: "country",
+      precisionKm: fallback.km,
+      relation: relationFor(kind),
+    };
+  }
   const minKm = resolved.precision === "region" ? 100 : 25;
   const rawKm =
     typeof resolved.precisionKm === "number" && Number.isFinite(resolved.precisionKm)

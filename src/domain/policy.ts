@@ -60,6 +60,16 @@ export function sheetRatio(n: number) {
 export function googleGateAvailable(now = Date.now()) {
   return now >= Date.parse("2027-01-16T00:00:00-08:00");
 }
+export const turnstileRoutes = new Set([
+  "POST session",
+  "POST interview/turn",
+  "POST draft",
+  "PATCH draft",
+  "POST paint",
+  "POST media/upload",
+  "POST me/memories",
+  "PATCH me/entry",
+]);
 export function slices(count: number, width: number, height: number) {
   const [cols, rows] = grid(count).split("x").map(Number);
   return Array.from({ length: count }, (_, i) => {

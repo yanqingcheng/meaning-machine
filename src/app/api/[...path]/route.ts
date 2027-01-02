@@ -1,4 +1,4 @@
-import { googleGateAvailable } from "../../../domain/policy";
+import { googleGateAvailable, turnstileRoutes } from "../../../domain/policy";
 import { z } from "zod";
 import { locales, type Bundle } from "../../../domain/model";
 import {
@@ -183,12 +183,7 @@ async function handle(r: Request) {
   const user = await authenticate(r),
     { uid } = user;
   await limit(r, uid);
-  if (
-    ["POST session", "POST interview/turn", "POST draft", "POST paint", "POST media/upload"].includes(
-      route,
-    )
-  )
-    await challenge(r);
+  if (turnstileRoutes.has(route)) await challenge(r);
   if (route === "POST session") {
     const x = z
       .strictObject({

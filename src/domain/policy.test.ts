@@ -12,6 +12,7 @@ import {
   project,
   slices,
   transition,
+  turnstileRoutes,
 } from "./policy";
 import { place } from "./places";
 import { prompt, style } from "./prompts";
@@ -76,6 +77,29 @@ it("fits a single charm to the full image and uses supported sheet shapes", () =
 it("never requires a Google account during judging", () => {
   expect(googleGateAvailable(Date.parse("2027-01-16T07:59:59Z"))).toBe(false);
   expect(googleGateAvailable(Date.parse("2027-01-16T08:00:00Z"))).toBe(true);
+});
+
+it("protects all cost-bearing write routes with Turnstile using exact method and path pairs", () => {
+  for (const route of [
+    "POST session",
+    "POST interview/turn",
+    "POST draft",
+    "PATCH draft",
+    "POST paint",
+    "POST media/upload",
+    "POST me/memories",
+    "PATCH me/entry",
+  ]) {
+    expect(turnstileRoutes.has(route)).toBe(true);
+  }
+  for (const route of [
+    "GET session",
+    "GET me",
+    "GET atlas/snapshot",
+    "DELETE interview/turn",
+  ]) {
+    expect(turnstileRoutes.has(route)).toBe(false);
+  }
 });
 
 describe("multilingual honestTime parsing", () => {

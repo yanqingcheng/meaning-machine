@@ -2,6 +2,7 @@
 import { useState, useEffect, type ReactNode } from "react";
 import { languages, ui, words } from "../domain/words";
 import { locales, type SiteLocale, type Bundle, type Contributor, type Invite } from "../domain/model";
+import { turnstileRoutes } from "../domain/policy";
 import { Mark } from "./ui/Mark";
 type Session = {
   local: boolean;
@@ -150,11 +151,7 @@ export async function api<T = unknown>(
   if (!["atlas/report", "recover", "atlas/snapshot", "landed"].includes(path)) {
     const s = await session();
     headers.Authorization = "Bearer " + (await bearer(s, path === "session" && method === "POST"));
-    if (
-      !s.local &&
-      method === "POST" &&
-      ["session", "interview/turn", "draft", "paint", "media/upload"].includes(path)
-    )
+    if (!s.local && turnstileRoutes.has(method.toUpperCase() + " " + path.split("?")[0]))
       headers["X-Turnstile-Token"] = await verify(s.siteKey);
   }
   if (key) headers["X-User-Gemini-Key"] = key;
