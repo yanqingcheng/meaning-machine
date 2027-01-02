@@ -110,6 +110,17 @@
   letter-spacing: 0;
 }
 
+@keyframes subtitleFade {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .planeSubtitle {
   margin: 10px 0 0;
   font-family: var(--sans);
@@ -117,6 +128,7 @@
   line-height: 1.45;
   color: var(--muted);
   max-width: 19rem;
+  animation: subtitleFade 220ms var(--ease) both;
 }
 
 /* Full-bleed globe canvas stage */
@@ -245,6 +257,21 @@
   z-index: -1;
 }
 
+@keyframes spriteEnter {
+  0% {
+    opacity: 0;
+    transform: scale(0.76) translateY(5px);
+  }
+  68% {
+    opacity: 1;
+    transform: scale(1.04) translateY(-1px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
 .spriteImg {
   display: block;
   width: 46px;
@@ -252,6 +279,7 @@
   object-fit: contain;
   pointer-events: none;
   filter: drop-shadow(0 2px 4px rgba(20, 37, 46, 0.16));
+  animation: spriteEnter 300ms cubic-bezier(0.22, 1.25, 0.36, 1) backwards;
 }
 
 .spriteLabel {
@@ -327,6 +355,7 @@
   font-size: 0.78rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  animation: spriteEnter 260ms cubic-bezier(0.22, 1.25, 0.36, 1) backwards;
   transition: transform var(--fast) var(--ease), background-color var(--fast) var(--ease);
 }
 
@@ -374,7 +403,7 @@
   align-items: center;
   gap: 12px;
   padding: 4px clamp(12px, 3vw, 28px) 16px;
-  transition: padding-right var(--calm) var(--ease);
+  transition: padding-right 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .controlsRow {
@@ -385,8 +414,9 @@
   gap: 10px;
 }
 
-/* 3-plane segmented control (B4 crisp 3px rectangle) */
+/* 3-plane segmented control (B4 crisp 3px rectangle) with sleek sliding active pill */
 .planeSwitch {
+  position: relative;
   display: inline-flex;
   align-items: center;
   padding: 3px;
@@ -395,6 +425,21 @@
   border: 1.25px solid color-mix(in srgb, var(--ink) 55%, transparent);
   box-shadow: 0 2px 10px rgba(20, 37, 46, 0.06);
   gap: 2px;
+}
+
+.planePill {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  border-radius: 2px;
+  background: var(--ink);
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform, width;
+  transition:
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .planeBtn {
@@ -408,6 +453,10 @@
   font-size: 0.9375rem;
   font-weight: 500;
   position: relative;
+  z-index: 1;
+  transition:
+    color 200ms var(--ease),
+    background-color 180ms var(--ease);
 }
 
 .planeBtn[aria-pressed="false"] {
@@ -430,11 +479,24 @@
   background: color-mix(in srgb, var(--ink) 90%, var(--paper));
 }
 
+.planeSwitch[data-pill-ready="true"] .planeBtn[aria-pressed="true"],
+.planeSwitch[data-pill-ready="true"] .planeBtn[aria-pressed="true"]:hover:not(:disabled) {
+  background: transparent;
+  color: var(--paper-raised);
+}
+
 .planeDivider {
   width: 1px;
   height: 18px;
   background: var(--rule);
   flex-shrink: 0;
+  position: relative;
+  z-index: 1;
+  transition: opacity 180ms var(--ease);
+}
+
+.planeDivider[data-hidden="true"] {
+  opacity: 0;
 }
 
 /* Wander pill button */
@@ -455,9 +517,34 @@
   border-color: var(--ink);
 }
 
+/* Steady reserved slot for Time Ribbon so switching planes never resizes .globeStage */
+.ribbonSlot {
+  width: min(100%, 34rem);
+  display: flex;
+  justify-content: center;
+  opacity: 1;
+  transform: translateY(0);
+  visibility: visible;
+  transition:
+    opacity 220ms var(--ease),
+    transform 220ms var(--ease),
+    visibility 220ms step-start;
+}
+
+.ribbonSlotHidden {
+  opacity: 0;
+  transform: translateY(5px);
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 180ms var(--ease),
+    transform 180ms var(--ease),
+    visibility 180ms step-end;
+}
+
 /* Pigment-dab Time Ribbon (Memories plane) */
 .ribbonWrap {
-  width: min(100%, 34rem);
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1242,6 +1329,7 @@ input[type="range"].ribbonInput {
     margin-top: 4px;
     font-size: 0.875rem;
     max-width: 28rem;
+    min-height: calc(2 * 1.45em);
   }
 
   .globeControls {
@@ -1446,7 +1534,22 @@ input[type="range"].ribbonInput {
   .spriteLabel,
   .clusterPill,
   .ribbonDot,
+  .ribbonSlot,
+  .ribbonSlotHidden,
+  .planePill,
+  .planeBtn,
+  .planeDivider,
   .bottomDock {
     transition: none;
+  }
+
+  .spriteImg,
+  .clusterPill,
+  .planeSubtitle {
+    animation: none;
+  }
+
+  .ribbonSlotHidden {
+    transform: none;
   }
 }

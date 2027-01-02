@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { locales, type EntryKind, type PublicAtlasPin, type SiteLocale } from "../../domain/model";
 import { pickWander } from "../../domain/wander";
 import { api, Header, useLanguage } from "../client";
@@ -102,12 +102,19 @@ export function AtlasClient({ initialPlane, initialPinId }: AtlasClientProps) {
   const [aboutOpen, setAboutOpen] = useState<boolean>(false);
   const [listOpen, setListOpen] = useState<boolean>(false);
   const [unplacedExpanded, setUnplacedExpanded] = useState<boolean>(false);
+  const [pillMetrics, setPillMetrics] = useState<{ left: number; width: number; ready: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+  });
 
   const seenWanderRef = useRef<Map<EntryKind, Set<string>>>(new Map());
   const didDeepLinkFocusRef = useRef<boolean>(false);
   const focusNonceRef = useRef<number>(1);
   const aboutWrapRef = useRef<HTMLDivElement | null>(null);
   const titleBlockRef = useRef<HTMLDivElement | null>(null);
+  const planeSwitchRef = useRef<HTMLDivElement | null>(null);
+  const planeBtnRefs = useRef<Partial<Record<EntryKind, HTMLButtonElement | null>>>({});
 
   // INV-1: Public atlas reads ONLY atlas/snapshot.
   // INV-9: Sprites-only public atlas; discard pins without spriteUrl.
@@ -197,18 +204,64 @@ export function AtlasClient({ initialPlane, initialPinId }: AtlasClientProps) {
     [usablePins, plane],
   );
 
-  const timeStops = useMemo(
-    () => (plane === "memory" ? buildTimeStops(planePins, lang) : []),
-    [plane, planePins, lang],
+  const memoryPins = useMemo(
+    () => usablePins.filter((p) => p.kind === "memory"),
+    [usablePins],
   );
 
+  const memoryTimeStops = useMemo(
+    () => buildTimeStops(memoryPins, lang),
+    [memoryPins, lang],
+  );
+
+  const hasTimeRibbon = memoryTimeStops.length > 1;
+  const showTimeRibbon = plane === "memory" && hasTimeRibbon;
+
   const clampedStopIndex =
-    timeStops.length > 0 ? Math.min(Math.max(0, timeStopIndex), timeStops.length - 1) : 0;
+    memoryTimeStops.length > 0
+      ? Math.min(Math.max(0, timeStopIndex), memoryTimeStops.length - 1)
+      : 0;
 
   const visiblePins = useMemo(() => {
-    if (plane !== "memory" || timeStops.length === 0) return planePins;
-    return filterMemoriesByStop(planePins, timeStops[clampedStopIndex]);
-  }, [plane, planePins, timeStops, clampedStopIndex]);
+    if (plane !== "memory" || memoryTimeStops.length === 0) return planePins;
+    return filterMemoriesByStop(planePins, memoryTimeStops[clampedStopIndex]);
+  }, [plane, planePins, memoryTimeStops, clampedStopIndex]);
+
+  // Measure active plane button so the ink pill slides smoothly across all 5 locales & viewports
+  const syncPlanePill = useCallback(() => {
+    const activeBtn = planeBtnRefs.current[plane];
+    if (!activeBtn) return;
+    const nextLeft = activeBtn.offsetLeft;
+    const nextWidth = activeBtn.offsetWidth;
+    if (nextWidth <= 0) return;
+    setPillMetrics((prev) =>
+      prev.ready && Math.abs(prev.left - nextLeft) < 0.5 && Math.abs(prev.width - nextWidth) < 0.5
+        ? prev
+        : { left: nextLeft, width: nextWidth, ready: true },
+    );
+  }, [plane]);
+
+  useLayoutEffect(() => {
+    let cancelled = false;
+    syncPlanePill();
+    const container = planeSwitchRef.current;
+    const observer =
+      container && typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(syncPlanePill)
+        : null;
+    if (observer && container) {
+      observer.observe(container);
+    }
+    if (typeof document !== "undefined" && document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (!cancelled) syncPlanePill();
+      });
+    }
+    return () => {
+      cancelled = true;
+      observer?.disconnect();
+    };
+  }, [syncPlanePill, lang]);
 
   const unplacedPins = useMemo(
     () =>
@@ -403,7 +456,9 @@ export function AtlasClient({ initialPlane, initialPinId }: AtlasClientProps) {
       <div className={styles.viewport}>
         <div ref={titleBlockRef} className={styles.titleBlock}>
           <h1 className={styles.atlasTitle}>{u.atlas.title}</h1>
-          <p className={styles.planeSubtitle}>{u.atlas.planes[plane]}</p>
+          <p key={plane} className={styles.planeSubtitle}>
+            {u.atlas.planes[plane]}
+          </p>
         </div>
 
         {loading && (
@@ -461,20 +516,49 @@ export function AtlasClient({ initialPlane, initialPinId }: AtlasClientProps) {
           }
         >
           <div className={styles.controlsRow}>
-            <div className={styles.planeSwitch} role="group" aria-label={u.atlas.title}>
-              {PLANES.map((k, idx) => (
-                <span key={k} style={{ display: "contents" }}>
-                  {idx > 0 && <span className={styles.planeDivider} aria-hidden="true" />}
-                  <button
-                    type="button"
-                    className={styles.planeBtn}
-                    aria-pressed={plane === k}
-                    onClick={() => handleSelectPlane(k)}
-                  >
-                    {w[k]}
-                  </button>
-                </span>
-              ))}
+            <div
+              ref={planeSwitchRef}
+              className={styles.planeSwitch}
+              role="group"
+              aria-label={u.atlas.title}
+              data-pill-ready={pillMetrics.ready ? "true" : undefined}
+            >
+              {pillMetrics.ready && (
+                <span
+                  className={styles.planePill}
+                  aria-hidden="true"
+                  style={{
+                    width: `${pillMetrics.width}px`,
+                    transform: `translate3d(${pillMetrics.left}px, 0, 0)`,
+                  }}
+                />
+              )}
+              {PLANES.map((k, idx) => {
+                const prevPlane = idx > 0 ? PLANES[idx - 1] : null;
+                const hideDivider = plane === k || plane === prevPlane;
+                return (
+                  <span key={k} style={{ display: "contents" }}>
+                    {idx > 0 && (
+                      <span
+                        className={styles.planeDivider}
+                        data-hidden={hideDivider ? "true" : undefined}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <button
+                      ref={(node) => {
+                        planeBtnRefs.current[k] = node;
+                      }}
+                      type="button"
+                      className={styles.planeBtn}
+                      aria-pressed={plane === k}
+                      onClick={() => handleSelectPlane(k)}
+                    >
+                      {w[k]}
+                    </button>
+                  </span>
+                );
+              })}
             </div>
 
             <button
@@ -488,14 +572,24 @@ export function AtlasClient({ initialPlane, initialPinId }: AtlasClientProps) {
             </button>
           </div>
 
-          {plane === "memory" && timeStops.length > 1 && (
-            <TimeRibbon
-              pins={planePins}
-              lang={lang}
-              stops={timeStops}
-              stopIndex={clampedStopIndex}
-              onChangeIndex={setTimeStopIndex}
-            />
+          {hasTimeRibbon && (
+            <div
+              className={
+                showTimeRibbon
+                  ? styles.ribbonSlot
+                  : `${styles.ribbonSlot} ${styles.ribbonSlotHidden}`
+              }
+              aria-hidden={!showTimeRibbon}
+            >
+              <TimeRibbon
+                pins={memoryPins}
+                lang={lang}
+                stops={memoryTimeStops}
+                stopIndex={clampedStopIndex}
+                hidden={!showTimeRibbon}
+                onChangeIndex={setTimeStopIndex}
+              />
+            </div>
           )}
 
           {unplacedPins.length > 0 && (

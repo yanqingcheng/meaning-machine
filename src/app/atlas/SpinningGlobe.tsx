@@ -10,12 +10,26 @@ import {
   type PointerEvent,
   type RefObject,
 } from "react";
-import { geoDistance, geoGraticule, geoOrthographic, geoPath } from "d3-geo";
+import { geoContains, geoDistance, geoGraticule, geoOrthographic, geoPath } from "d3-geo";
 import { feature, mesh } from "topojson-client";
 import type { GeometryCollection, Topology } from "topojson-specification";
 import world from "world-atlas/countries-110m.json";
 import type { EntryKind, PublicAtlasPin, SiteLocale } from "../../domain/model";
-import { alpha2FromIsoNumeric, countryWashes, pinPigment } from "../../domain/globe";
+import {
+  alpha2FromIsoNumeric,
+  countryWashes,
+  pinPigment,
+  type CountryWash,
+} from "../../domain/globe";
+import {
+  buildSpotLayout,
+  computePinOffsets,
+  shouldDrawLeaderLine,
+  zoomBucketFor,
+  type LandClassifier,
+  type PinOffset,
+  type ProjectedPinInput,
+} from "../../domain/globeLayout";
 import { ui, words } from "../../domain/words";
 import { formatHonestPlace } from "../ui/HonestLine";
 import { Icon } from "../ui/Icon";
@@ -32,27 +46,40 @@ const bordersMesh = mesh(worldTopology, worldTopology.objects.countries, (a, b) 
 const graticule30 = geoGraticule().step([30, 30])();
 const SPHERE = { type: "Sphere" as const };
 
+type CountryFeature = (typeof countryCollection.features)[number];
+
 const countryRecords = countryCollection.features.map((feat) => ({
   feat,
   alpha2: alpha2FromIsoNumeric(feat.id),
 }));
 
-const drawnCountryCodes = new Set<string>(
-  countryRecords.flatMap((rec) => (rec.alpha2 ? [rec.alpha2] : [])),
-);
+const countryFeaturesByAlpha2 = new Map<string, CountryFeature[]>();
+for (const rec of countryRecords) {
+  if (!rec.alpha2) continue;
+  const list = countryFeaturesByAlpha2.get(rec.alpha2);
+  if (list) list.push(rec.feat);
+  else countryFeaturesByAlpha2.set(rec.alpha2, [rec.feat]);
+}
+
+const drawnCountryCodes = new Set<string>(countryFeaturesByAlpha2.keys());
 
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 5;
 const MAX_PHI = 55;
-const MAX_PINS_PER_SPOT = 7;
 const FADE_START_RAD = (66 * Math.PI) / 180;
 const FADE_END_RAD = (84 * Math.PI) / 180;
 const MAX_VISIBLE_RAD = Math.PI * 0.47;
 const PLANE_VISIBLE_RAD = Math.PI * 0.46;
-const GOLDEN_ANGLE = 2.399963229728653;
 const SPRITE_DRAG_THRESHOLD_PX = 6;
 const OFFSET_SETTLE_TAU_MS = 60;
 const OFFSET_SNAP_EPS_PX = 0.25;
+const CAM_GEOM_TAU_MS = 68;
+const CAM_SNAP_EPS_PX = 0.15;
+const ZOOM_SETTLE_TAU_MS = 65;
+const ZOOM_SNAP_EPS = 0.0015;
+const VEL_EMA_TAU_MS = 28;
+const COAST_STOP_EPS = 0.018;
+const WASH_FADE_MS = 300;
 
 const GLOBE_COPY: Record<
   SiteLocale,
@@ -62,7 +89,8 @@ const GLOBE_COPY: Record<
   }
 > = {
   en: {
-    canvasLabel: "Interactive spinning globe. Drag to spin, scroll or pinch to zoom, use arrow keys to rotate.",
+    canvasLabel:
+      "Interactive spinning globe. Drag to spin, scroll or pinch to zoom, use arrow keys to rotate.",
     moreHere: "{count} more entries here. Click to zoom in.",
   },
   "zh-Hans": {
@@ -70,15 +98,18 @@ const GLOBE_COPY: Record<
     moreHere: "此处还有 {count} 条公开记录，点击放大查看。",
   },
   es: {
-    canvasLabel: "Globo interactivo giratorio. Arrastra para girar, usa la rueda o pellizca para acercar, y las flechas para rotar.",
+    canvasLabel:
+      "Globo interactivo giratorio. Arrastra para girar, usa la rueda o pellizca para acercar, y las flechas para rotar.",
     moreHere: "{count} entradas más aquí. Haz clic para acercar.",
   },
   ja: {
-    canvasLabel: "回転できる地球儀です。ドラッグで回転、スクロールやピンチで拡大縮小、矢印キーでも動かせます。",
+    canvasLabel:
+      "回転できる地球儀です。ドラッグで回転、スクロールやピンチで拡大縮小、矢印キーでも動かせます。",
     moreHere: "この場所にはさらに {count} 件あります。クリックして拡大。",
   },
   fr: {
-    canvasLabel: "Globe interactif. Faites glisser pour tourner, utilisez la molette ou pincez pour zoomer, et les flèches pour pivoter.",
+    canvasLabel:
+      "Globe interactif. Faites glisser pour tourner, utilisez la molette ou pincez pour zoomer, et les flèches pour pivoter.",
     moreHere: "{count} autres entrées ici. Cliquez pour zoomer.",
   },
 };
@@ -100,14 +131,20 @@ function smoothstep(t: number): number {
   return c * c * (3 - 2 * c);
 }
 
+function easeOutCubic(t: number): number {
+  const c = clamp(t, 0, 1);
+  return 1 - Math.pow(1 - c, 3);
+}
+
 function hexToRgba(hex: string, alpha: number): string {
+  const a = clamp(alpha, 0, 1);
   const clean = hex.trim().replace(/^#/, "");
   if (clean.length === 6) {
     const r = parseInt(clean.slice(0, 2), 16);
     const g = parseInt(clean.slice(2, 4), 16);
     const b = parseInt(clean.slice(4, 6), 16);
     if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) {
-      return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+      return `rgba(${r}, ${g}, ${b}, ${a.toFixed(3)})`;
     }
   }
   if (clean.length === 3) {
@@ -115,10 +152,34 @@ function hexToRgba(hex: string, alpha: number): string {
     const g = parseInt(clean[1] + clean[1], 16);
     const b = parseInt(clean[2] + clean[2], 16);
     if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) {
-      return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+      return `rgba(${r}, ${g}, ${b}, ${a.toFixed(3)})`;
     }
   }
-  return `rgba(59, 110, 140, ${alpha.toFixed(3)})`;
+  return `rgba(59, 110, 140, ${a.toFixed(3)})`;
+}
+
+function washesEqual(a: CountryWash, b: CountryWash): boolean {
+  if (
+    a.dominantPrimary !== b.dominantPrimary ||
+    a.dominantAccent !== b.dominantAccent ||
+    a.spots.length !== b.spots.length
+  ) {
+    return false;
+  }
+  for (let i = 0; i < a.spots.length; i++) {
+    const sa = a.spots[i];
+    const sb = b.spots[i];
+    if (
+      sa.lat !== sb.lat ||
+      sa.lng !== sb.lng ||
+      sa.primary !== sb.primary ||
+      sa.accent !== sb.accent ||
+      sa.weight !== sb.weight
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function createPaperGrainCanvas(): HTMLCanvasElement | null {
@@ -221,109 +282,6 @@ function defaultRotationForPins(pins: PublicAtlasPin[]): [number, number] {
   return [wrapLon(-medianPin.lng), clamp(-medianPin.lat * 0.72, -36, 26)];
 }
 
-type ClusterBadge = {
-  key: string;
-  lat: number;
-  lng: number;
-  overflowCount: number;
-};
-
-/**
- * Person-first spot bucketing: up to 7 pins per crowded geographic spot at low zoom,
- * cycling through distinct contributors first, plus a +N badge that zooms in.
- * At higher zoom (>= 2.8x), every pin is revealed individually.
- */
-function buildSpotLayout(
-  pins: PublicAtlasPin[],
-  zoomBucket: number,
-  activePinId: string | null,
-): { shownPins: PublicAtlasPin[]; clusters: ClusterBadge[] } {
-  if (zoomBucket >= 3 || pins.length <= MAX_PINS_PER_SPOT) {
-    return { shownPins: pins, clusters: [] };
-  }
-
-  const cellDeg = zoomBucket === 1 ? 6 : 3;
-  const buckets = new Map<string, PublicAtlasPin[]>();
-
-  for (const pin of pins) {
-    const place = pin.place;
-    if (!place) continue;
-    const latCell = Math.round(place.lat / cellDeg);
-    const cosLat = Math.max(0.25, Math.cos((place.lat * Math.PI) / 180));
-    const lngStep = cellDeg / cosLat;
-    const lngCell = Math.round(place.lng / lngStep);
-    const key = `${latCell}:${lngCell}`;
-    const list = buckets.get(key);
-    if (list) list.push(pin);
-    else buckets.set(key, [pin]);
-  }
-
-  const shownPins: PublicAtlasPin[] = [];
-  const clusters: ClusterBadge[] = [];
-
-  for (const [key, list] of buckets) {
-    if (list.length <= MAX_PINS_PER_SPOT) {
-      shownPins.push(...list);
-      continue;
-    }
-
-    // Group by contributor for person-first round-robin selection
-    const byGroup = new Map<string, PublicAtlasPin[]>();
-    for (const pin of list) {
-      const g = byGroup.get(pin.publicGroupId);
-      if (g) g.push(pin);
-      else byGroup.set(pin.publicGroupId, [pin]);
-    }
-
-    const picked: PublicAtlasPin[] = [];
-    const pickedIds = new Set<string>();
-
-    // Always include the currently active pin if it belongs to this spot
-    if (activePinId) {
-      const active = list.find((p) => p.id === activePinId);
-      if (active) {
-        picked.push(active);
-        pickedIds.add(active.id);
-      }
-    }
-
-    const queues = Array.from(byGroup.values());
-    let round = 0;
-    while (picked.length < MAX_PINS_PER_SPOT) {
-      let addedInRound = false;
-      for (const q of queues) {
-        if (round < q.length && picked.length < MAX_PINS_PER_SPOT) {
-          const candidate = q[round];
-          if (!pickedIds.has(candidate.id)) {
-            picked.push(candidate);
-            pickedIds.add(candidate.id);
-            addedInRound = true;
-          }
-        }
-      }
-      if (!addedInRound) break;
-      round++;
-    }
-
-    shownPins.push(...picked);
-
-    let latSum = 0;
-    let lngSum = 0;
-    for (const p of list) {
-      latSum += p.place!.lat;
-      lngSum += p.place!.lng;
-    }
-    clusters.push({
-      key,
-      lat: latSum / list.length,
-      lng: lngSum / list.length,
-      overflowCount: list.length - picked.length,
-    });
-  }
-
-  return { shownPins, clusters };
-}
-
 export type FocusRequest = {
   lng: number;
   lat: number;
@@ -352,9 +310,17 @@ type AnimationState = {
   toZoom: number;
 };
 
-type ScreenOffset = {
-  dx: number;
-  dy: number;
+type CameraGeom = {
+  cx: number;
+  cy: number;
+  baseRadius: number;
+};
+
+type WashTransition = {
+  from: Map<string, CountryWash>;
+  to: Map<string, CountryWash>;
+  startTime: number;
+  duration: number;
 };
 
 type SpriteDragState = {
@@ -385,8 +351,8 @@ export function SpinningGlobe({
   const grainPatternRef = useRef<CanvasPattern | null>(null);
   const dryBrushPatternRef = useRef<CanvasPattern | null>(null);
 
-  const [size, setSize] = useState({ width: 960, height: 580 });
-  const [zoomBucket, setZoomBucket] = useState(1);
+  const stageSizeRef = useRef<{ width: number; height: number }>({ width: 960, height: 580 });
+  const [zoomBucket, setZoomBucket] = useState<1 | 2 | 3>(1);
 
   const placedPins = useMemo(
     () =>
@@ -408,22 +374,26 @@ export function SpinningGlobe({
   // Live imperative view refs for 60fps canvas + DOM transform sync without React churn
   const rotRef = useRef<[number, number]>([15, -18]);
   const zoomRef = useRef<number>(1);
+  const targetZoomRef = useRef<number>(1);
   const velRef = useRef<[number, number]>([0, 0]);
   const animRef = useRef<AnimationState | null>(null);
+  const camGeomRef = useRef<CameraGeom | null>(null);
+  const prevWashesRef = useRef<Map<string, CountryWash> | null>(null);
+  const washTransRef = useRef<WashTransition | null>(null);
   const userSpunRef = useRef<boolean>(false);
   const hasAutoCenteredRef = useRef<boolean>(false);
   const prevPlaneRef = useRef<EntryKind>(plane);
   const rafRef = useRef<number | null>(null);
   const lastFrameRef = useRef<number>(0);
 
-  // Smoothed screen-space collision offsets (frozen targets while spinning, ~180ms glide on settle)
-  const currentOffsetsRef = useRef<Map<string, ScreenOffset>>(new Map());
-  const targetOffsetsRef = useRef<Map<string, ScreenOffset>>(new Map());
+  // Smoothed screen-space collision offsets (never running geoContains during drag/coast/turn)
+  const currentOffsetsRef = useRef<Map<string, PinOffset>>(new Map());
+  const targetOffsetsRef = useRef<Map<string, PinOffset>>(new Map());
   const lastTargetKeyRef = useRef<string>("");
   const lastTargetZoomRef = useRef<number>(1);
   const hasTargetsRef = useRef<boolean>(false);
-  const wasSpinningRef = useRef<boolean>(false);
-  const lastOffsetTimeRef = useRef<number>(0);
+  const wasMovingRef = useRef<boolean>(false);
+  const lastRenderTimeRef = useRef<number>(0);
 
   // Imperative DOM node maps for front-hemisphere sprites & +N badges
   const pinNodeMapRef = useRef<Map<string, HTMLButtonElement>>(new Map());
@@ -438,7 +408,6 @@ export function SpinningGlobe({
 
   // Keep fresh references for the rAF render function
   const dataRef = useRef({
-    size,
     sheetOpen,
     washes,
     placedPins,
@@ -446,53 +415,56 @@ export function SpinningGlobe({
     clusters,
     activePinId,
   });
-  dataRef.current = { size, sheetOpen, washes, placedPins, shownPins, clusters, activePinId };
+  dataRef.current = { sheetOpen, washes, placedPins, shownPins, clusters, activePinId };
 
   const prefersReducedMotion = () =>
     typeof window !== "undefined" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const syncZoomBucket = useCallback((z: number) => {
-    const nextBucket = z >= 2.8 ? 3 : z >= 1.65 ? 2 : 1;
+    const nextBucket = zoomBucketFor(z);
     setZoomBucket((prev) => (prev === nextBucket ? prev : nextBucket));
   }, []);
 
-  const getGlobeMetrics = useCallback((width: number, height: number, isSheetOpen: boolean) => {
-    const isDesktop = width >= 960;
-    const isPhone = width <= 640;
+  const getGlobeMetrics = useCallback(
+    (width: number, height: number, isSheetOpen: boolean): CameraGeom => {
+      const isDesktop = width >= 960;
+      const isPhone = width <= 640;
 
-    if (isDesktop && isSheetOpen) {
-      const measuredSheetW = sheetProbeRef.current?.getBoundingClientRect().width ?? 0;
-      const sheetW = measuredSheetW > 0 ? measuredSheetW : clamp(width * 0.26, 328, 392);
-      const sheetReserve = sheetW + 40;
-      const availW = Math.max(220, width - sheetReserve);
+      if (isDesktop && isSheetOpen) {
+        const measuredSheetW = sheetProbeRef.current?.getBoundingClientRect().width ?? 0;
+        const sheetW = measuredSheetW > 0 ? measuredSheetW : clamp(width * 0.26, 328, 392);
+        const sheetReserve = sheetW + 40;
+        const availW = Math.max(220, width - sheetReserve);
 
-      const stageRect = stageRef.current?.getBoundingClientRect();
-      const titleRect = titleBlockRef?.current?.getBoundingClientRect();
-      const measuredTitleBottom =
-        stageRect && titleRect && titleRect.height > 0
-          ? Math.max(0, titleRect.bottom - stageRect.top)
-          : 118;
+        const stageRect = stageRef.current?.getBoundingClientRect();
+        const titleRect = titleBlockRef?.current?.getBoundingClientRect();
+        const measuredTitleBottom =
+          stageRect && titleRect && titleRect.height > 0
+            ? Math.max(0, titleRect.bottom - stageRect.top)
+            : 118;
 
-      const topReserve = clamp(measuredTitleBottom + 14, 108, Math.max(108, height * 0.34));
-      const bottomReserve = 16;
-      const availH = Math.max(120, height - topReserve - bottomReserve);
+        const topReserve = clamp(measuredTitleBottom + 14, 108, Math.max(108, height * 0.34));
+        const bottomReserve = 16;
+        const availH = Math.max(120, height - topReserve - bottomReserve);
 
-      const baseRadius = Math.max(56, Math.min(availW * 0.4, availH * 0.49, 305));
-      const cx = Math.max(baseRadius + 24, availW * 0.5);
-      const cy = topReserve + availH * 0.5;
+        const baseRadius = Math.max(56, Math.min(availW * 0.4, availH * 0.49, 305));
+        const cx = Math.max(baseRadius + 24, availW * 0.5);
+        const cy = topReserve + availH * 0.5;
+        return { cx, cy, baseRadius };
+      }
+
+      const baseRadius = isDesktop
+        ? Math.max(56, Math.min(width * 0.42, height * 0.43, 330))
+        : isPhone
+          ? Math.max(56, Math.min(width * 0.41, height * 0.41, 230))
+          : Math.max(56, Math.min(width * 0.43, height * 0.42, 250));
+      const cx = width * 0.5;
+      const cy = isPhone ? height * 0.485 : height * 0.5;
       return { cx, cy, baseRadius };
-    }
-
-    const baseRadius = isDesktop
-      ? Math.max(56, Math.min(width * 0.42, height * 0.43, 330))
-      : isPhone
-        ? Math.max(56, Math.min(width * 0.41, height * 0.41, 230))
-        : Math.max(56, Math.min(width * 0.43, height * 0.42, 250));
-    const cx = width * 0.5;
-    const cy = isPhone ? height * 0.485 : height * 0.5;
-    return { cx, cy, baseRadius };
-  }, [titleBlockRef]);
+    },
+    [titleBlockRef],
+  );
 
   const renderFrame = useCallback((): boolean => {
     const canvas = canvasRef.current;
@@ -500,8 +472,17 @@ export function SpinningGlobe({
     const ctx = canvas.getContext("2d");
     if (!ctx) return false;
 
+    // Synchronously read stage's real CSS box so canvas bitmap never stretches out of 1:1
+    const stageEl = stageRef.current;
+    if (stageEl && stageEl.clientWidth > 0 && stageEl.clientHeight > 0) {
+      stageSizeRef.current.width = stageEl.clientWidth;
+      stageSizeRef.current.height = stageEl.clientHeight;
+    }
+
+    const { width, height } = stageSizeRef.current;
+    if (width <= 0 || height <= 0) return false;
+
     const {
-      size: sz,
       sheetOpen: open,
       washes: countryMap,
       placedPins: allPlacedPins,
@@ -509,8 +490,6 @@ export function SpinningGlobe({
       clusters: activeClusters,
       activePinId: selectedId,
     } = dataRef.current;
-    const { width, height } = sz;
-    if (width <= 0 || height <= 0) return false;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const targetW = Math.round(width * dpr);
@@ -533,11 +512,61 @@ export function SpinningGlobe({
       }
     }
 
-    const { cx, cy, baseRadius } = getGlobeMetrics(width, height, open);
+    const now = performance.now();
+    const rawDt = lastRenderTimeRef.current > 0 ? now - lastRenderTimeRef.current : 16.67;
+    const frameDt = rawDt > 100 ? 16.67 : clamp(rawDt, 4, 34);
+    lastRenderTimeRef.current = now;
+
+    const reduceMotion = prefersReducedMotion();
+
+    // Smoothly animate camera geometry (cx, cy, baseRadius) over ~260ms
+    const targetGeom = getGlobeMetrics(width, height, open);
+    let camStillMoving = false;
+    if (!camGeomRef.current || reduceMotion) {
+      camGeomRef.current = { ...targetGeom };
+    } else {
+      const g = camGeomRef.current;
+      const dCx = targetGeom.cx - g.cx;
+      const dCy = targetGeom.cy - g.cy;
+      const dR = targetGeom.baseRadius - g.baseRadius;
+      if (Math.max(Math.abs(dCx), Math.abs(dCy), Math.abs(dR)) < CAM_SNAP_EPS_PX) {
+        g.cx = targetGeom.cx;
+        g.cy = targetGeom.cy;
+        g.baseRadius = targetGeom.baseRadius;
+      } else {
+        const camAlpha = 1 - Math.exp(-frameDt / CAM_GEOM_TAU_MS);
+        g.cx += dCx * camAlpha;
+        g.cy += dCy * camAlpha;
+        g.baseRadius += dR * camAlpha;
+        camStillMoving = true;
+      }
+    }
+
+    const { cx, cy, baseRadius } = camGeomRef.current;
     const zoom = zoomRef.current;
     const radius = baseRadius * zoom;
     const [lambda, phi] = rotRef.current;
     const centerLonLat: [number, number] = [wrapLon(-lambda), -phi];
+
+    // Evaluate ~300ms country gouache wash crossfade state
+    let washFadeT = 1;
+    let fromWashMap: Map<string, CountryWash> | null = null;
+    let washesCrossfading = false;
+    const washTrans = washTransRef.current;
+    if (washTrans) {
+      if (reduceMotion || washTrans.duration <= 0) {
+        washTransRef.current = null;
+      } else {
+        const progress = clamp((now - washTrans.startTime) / washTrans.duration, 0, 1);
+        if (progress >= 1) {
+          washTransRef.current = null;
+        } else {
+          washFadeT = easeOutCubic(progress);
+          fromWashMap = washTrans.from;
+          washesCrossfading = true;
+        }
+      }
+    }
 
     const projection = geoOrthographic()
       .scale(radius)
@@ -552,21 +581,46 @@ export function SpinningGlobe({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
-    // 1. Soft grounded paper shadow underneath the circular globe
+    // 1. Grounded elliptical ambient contact shadow + directional studio cast shadow beneath sphere
+    const zoomLift = clamp((zoom - 1) / 3.2, 0, 1);
+    const contactAlpha = 0.145 * (1 - zoomLift * 0.85);
+    if (contactAlpha > 0.006) {
+      const contactRx = radius * (0.74 - zoomLift * 0.08);
+      const contactRy = radius * 0.115;
+      const contactX = cx + radius * 0.05;
+      const contactY = cy + radius * 0.995;
+      ctx.save();
+      ctx.translate(contactX, contactY);
+      ctx.scale(1, contactRy / Math.max(1, contactRx));
+      const contactGrad = ctx.createRadialGradient(0, 0, contactRx * 0.05, 0, 0, contactRx);
+      contactGrad.addColorStop(0, `rgba(20, 37, 46, ${contactAlpha.toFixed(3)})`);
+      contactGrad.addColorStop(0.52, `rgba(20, 37, 46, ${(contactAlpha * 0.42).toFixed(3)})`);
+      contactGrad.addColorStop(1, "rgba(20, 37, 46, 0)");
+      ctx.fillStyle = contactGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, contactRx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    const haloOffsetX = radius * (0.036 * (1 - zoomLift * 0.45));
+    const haloOffsetY = radius * (0.048 * (1 - zoomLift * 0.45));
+    const haloRadius = radius * (1.075 + zoomLift * 0.015);
+    const haloAlpha = 0.105 * (1 - zoomLift * 0.3);
     const shadowGrad = ctx.createRadialGradient(
-      cx,
-      cy + radius * 0.04,
-      radius * 0.86,
-      cx,
-      cy + radius * 0.04,
-      radius * 1.07,
+      cx + haloOffsetX,
+      cy + haloOffsetY,
+      radius * 0.84,
+      cx + haloOffsetX,
+      cy + haloOffsetY,
+      haloRadius,
     );
-    shadowGrad.addColorStop(0, "rgba(20, 37, 46, 0.11)");
-    shadowGrad.addColorStop(0.65, "rgba(20, 37, 46, 0.04)");
+    shadowGrad.addColorStop(0, `rgba(20, 37, 46, ${haloAlpha.toFixed(3)})`);
+    shadowGrad.addColorStop(0.62, `rgba(20, 37, 46, ${(haloAlpha * 0.36).toFixed(3)})`);
     shadowGrad.addColorStop(1, "rgba(20, 37, 46, 0)");
     ctx.fillStyle = shadowGrad;
     ctx.beginPath();
-    ctx.arc(cx, cy + radius * 0.04, radius * 1.07, 0, Math.PI * 2);
+    ctx.arc(cx + haloOffsetX, cy + haloOffsetY, haloRadius, 0, Math.PI * 2);
     ctx.fill();
 
     // 2. Clip inside the circular globe
@@ -575,24 +629,25 @@ export function SpinningGlobe({
     path(SPHERE);
     ctx.clip();
 
-    // 3. Pale cool-washed slate-blue gouache ocean (matte, non-glossy)
+    // 3. Pale cool-washed slate-blue gouache ocean (matte, studio daylight lit from upper-left)
     const oceanGrad = ctx.createRadialGradient(
-      cx - radius * 0.24,
-      cy - radius * 0.24,
-      radius * 0.08,
+      cx - radius * 0.28,
+      cy - radius * 0.28,
+      radius * 0.06,
       cx,
       cy,
-      radius * 1.04,
+      radius * 1.06,
     );
-    oceanGrad.addColorStop(0, "#E5EEF2");
-    oceanGrad.addColorStop(0.62, "#DCE6EC");
-    oceanGrad.addColorStop(1, "#CDDCE5");
+    oceanGrad.addColorStop(0, "#E9F1F5");
+    oceanGrad.addColorStop(0.54, "#DCE7ED");
+    oceanGrad.addColorStop(0.84, "#CCDCE5");
+    oceanGrad.addColorStop(1, "#BDD1DC");
     ctx.fillStyle = oceanGrad;
     ctx.fillRect(cx - radius - 2, cy - radius - 2, radius * 2 + 4, radius * 2 + 4);
 
     if (grainPatternRef.current) {
       ctx.save();
-      ctx.globalAlpha = 0.65;
+      ctx.globalAlpha = 0.58;
       ctx.fillStyle = grainPatternRef.current;
       ctx.fillRect(cx - radius - 2, cy - radius - 2, radius * 2 + 4, radius * 2 + 4);
       ctx.restore();
@@ -601,34 +656,18 @@ export function SpinningGlobe({
     // 4. Subtle 30-degree hand-drawn slate graticule arcs
     ctx.beginPath();
     path(graticule30);
-    ctx.strokeStyle = "rgba(62, 81, 92, 0.17)";
+    ctx.strokeStyle = "rgba(62, 81, 92, 0.16)";
     ctx.lineWidth = 0.85;
     ctx.stroke();
 
-    // 5. Countries: crisp bare cotton paper for unpopulated, dynamic hand-painted gouache washes for populated
-    for (let i = 0; i < countryRecords.length; i++) {
-      const rec = countryRecords[i];
-      const wash = rec.alpha2 ? countryMap.get(rec.alpha2) : undefined;
-
-      ctx.beginPath();
-      path(rec.feat);
-
-      if (!wash) {
-        ctx.fillStyle = "#FCFDFD";
-        ctx.fill();
-        continue;
-      }
-
-      // Base cotton paper undercoat + unified dominant matte gouache wash
+    // Helper to paint one country wash layer inside an already-clipped country path
+    const paintCountryWashLayer = (feat: CountryFeature, wash: CountryWash, alphaMul: number) => {
+      if (alphaMul <= 0.01) return;
       const multiSpot = wash.spots.length > 1;
-      ctx.fillStyle = "#FCFDFD";
+      ctx.beginPath();
+      path(feat);
+      ctx.fillStyle = hexToRgba(wash.dominantPrimary, (multiSpot ? 0.58 : 0.86) * alphaMul);
       ctx.fill();
-      ctx.fillStyle = hexToRgba(wash.dominantPrimary, multiSpot ? 0.46 : 0.78);
-      ctx.fill();
-
-      // Dynamic multi-region gouache blooms + layered dry-brush stipple clipped inside country borders
-      ctx.save();
-      ctx.clip();
 
       for (let s = 0; s < wash.spots.length; s++) {
         const spot = wash.spots[s];
@@ -644,8 +683,8 @@ export function SpinningGlobe({
         const bloomR = Math.max(28, radius * (multiSpot ? 0.27 : 0.22) * kmScale * weightScale);
 
         const primaryGrad = ctx.createRadialGradient(sx, sy, bloomR * 0.08, sx, sy, bloomR);
-        primaryGrad.addColorStop(0, hexToRgba(spot.primary, multiSpot ? 0.88 : 0.62));
-        primaryGrad.addColorStop(0.55, hexToRgba(spot.primary, multiSpot ? 0.54 : 0.3));
+        primaryGrad.addColorStop(0, hexToRgba(spot.primary, (multiSpot ? 0.9 : 0.66) * alphaMul));
+        primaryGrad.addColorStop(0.55, hexToRgba(spot.primary, (multiSpot ? 0.58 : 0.34) * alphaMul));
         primaryGrad.addColorStop(1, hexToRgba(spot.primary, 0));
         ctx.fillStyle = primaryGrad;
         ctx.beginPath();
@@ -657,8 +696,8 @@ export function SpinningGlobe({
         const ay = sy + bloomR * 0.14;
         const accentR = bloomR * 0.78;
         const accentGrad = ctx.createRadialGradient(ax, ay, accentR * 0.05, ax, ay, accentR);
-        accentGrad.addColorStop(0, hexToRgba(spot.accent, 0.36));
-        accentGrad.addColorStop(0.62, hexToRgba(spot.accent, 0.14));
+        accentGrad.addColorStop(0, hexToRgba(spot.accent, 0.38 * alphaMul));
+        accentGrad.addColorStop(0.62, hexToRgba(spot.accent, 0.15 * alphaMul));
         accentGrad.addColorStop(1, hexToRgba(spot.accent, 0));
         ctx.fillStyle = accentGrad;
         ctx.beginPath();
@@ -668,25 +707,64 @@ export function SpinningGlobe({
 
       // Soft inner gouache edge pooling where brush meets coastline
       ctx.beginPath();
-      path(rec.feat);
-      ctx.strokeStyle = hexToRgba(wash.dominantPrimary, 0.24);
+      path(feat);
+      ctx.strokeStyle = hexToRgba(wash.dominantPrimary, 0.3 * alphaMul);
       ctx.lineWidth = clamp(2.6 * Math.sqrt(zoom), 2.0, 4.2);
       ctx.lineJoin = "round";
       ctx.stroke();
+    };
+
+    // 5. Countries: crisp bare cotton paper for unpopulated, smoothly crossfading matte gouache for populated
+    for (let i = 0; i < countryRecords.length; i++) {
+      const rec = countryRecords[i];
+      const toWash = rec.alpha2 ? countryMap.get(rec.alpha2) : undefined;
+      const fromWash = fromWashMap && rec.alpha2 ? fromWashMap.get(rec.alpha2) : undefined;
+
+      ctx.beginPath();
+      path(rec.feat);
+      ctx.fillStyle = "#FCFDFD";
+      ctx.fill();
+
+      if (!toWash && !fromWash) continue;
+
+      ctx.save();
+      ctx.clip();
+
+      let textureAlpha = 0;
+      if (fromWash && toWash) {
+        if (washesEqual(fromWash, toWash)) {
+          paintCountryWashLayer(rec.feat, toWash, 1);
+          textureAlpha = 1;
+        } else {
+          paintCountryWashLayer(rec.feat, fromWash, 1 - washFadeT);
+          paintCountryWashLayer(rec.feat, toWash, washFadeT);
+          textureAlpha = 1;
+        }
+      } else if (toWash) {
+        const a = fromWashMap ? washFadeT : 1;
+        paintCountryWashLayer(rec.feat, toWash, a);
+        textureAlpha = a;
+      } else if (fromWash) {
+        const a = 1 - washFadeT;
+        paintCountryWashLayer(rec.feat, fromWash, a);
+        textureAlpha = a;
+      }
 
       // Layered paper tooth + dry-brush stipple texture inside wash
-      if (grainPatternRef.current) {
-        ctx.globalAlpha = 0.62;
-        ctx.fillStyle = grainPatternRef.current;
-        ctx.fillRect(cx - radius - 2, cy - radius - 2, radius * 2 + 4, radius * 2 + 4);
-      }
-      if (dryBrushPatternRef.current) {
-        ctx.save();
-        ctx.translate(17, 11);
-        ctx.globalAlpha = 0.45;
-        ctx.fillStyle = dryBrushPatternRef.current;
-        ctx.fillRect(cx - radius - 20, cy - radius - 14, radius * 2 + 28, radius * 2 + 28);
-        ctx.restore();
+      if (textureAlpha > 0.02) {
+        if (grainPatternRef.current) {
+          ctx.globalAlpha = 0.56 * textureAlpha;
+          ctx.fillStyle = grainPatternRef.current;
+          ctx.fillRect(cx - radius - 2, cy - radius - 2, radius * 2 + 4, radius * 2 + 4);
+        }
+        if (dryBrushPatternRef.current) {
+          ctx.save();
+          ctx.translate(17, 11);
+          ctx.globalAlpha = 0.42 * textureAlpha;
+          ctx.fillStyle = dryBrushPatternRef.current;
+          ctx.fillRect(cx - radius - 20, cy - radius - 14, radius * 2 + 28, radius * 2 + 28);
+          ctx.restore();
+        }
       }
 
       ctx.restore();
@@ -722,56 +800,74 @@ export function SpinningGlobe({
     ctx.stroke();
 
     // 6b. Small countries & territories omitted by countries-110m.json (e.g. Singapore, Hong Kong, islands)
-    const paintSmallTerritoryDab = (lng: number, lat: number, primary: string, accent: string, weight: number) => {
+    const paintSmallTerritoryDab = (
+      lng: number,
+      lat: number,
+      primary: string,
+      accent: string,
+      weight: number,
+      alphaMul = 1,
+    ) => {
+      if (alphaMul <= 0.02) return;
       const dist = geoDistance(centerLonLat, [lng, lat]);
       if (dist > Math.PI * 0.5) return;
       const pt = projection([lng, lat]);
       if (!pt) return;
       const [dx, dy] = pt;
       const dabFade =
-        dist <= FADE_START_RAD
+        (dist <= FADE_START_RAD
           ? 1
           : dist >= FADE_END_RAD
             ? 0
-            : 1 - smoothstep((dist - FADE_START_RAD) / (FADE_END_RAD - FADE_START_RAD));
+            : 1 - smoothstep((dist - FADE_START_RAD) / (FADE_END_RAD - FADE_START_RAD))) *
+        alphaMul;
       if (dabFade <= 0.04) return;
 
-      const dabR = clamp(radius * 0.048 * Math.sqrt(zoom) * Math.min(1.35, 0.92 + weight * 0.08), 9, 24);
-      const tilt = (((Math.abs(lng * 13.7 + lat * 7.3) % 1) - 0.5) * 1.1);
+      const dabR = clamp(
+        radius * 0.048 * Math.sqrt(zoom) * Math.min(1.35, 0.92 + weight * 0.08),
+        9,
+        24,
+      );
+      const tilt = ((Math.abs(lng * 13.7 + lat * 7.3) % 1) - 0.5) * 1.1;
 
       ctx.save();
       ctx.globalAlpha = dabFade;
 
-      // Soft outer gouache halo
       const haloGrad = ctx.createRadialGradient(dx, dy, dabR * 0.15, dx, dy, dabR * 1.45);
-      haloGrad.addColorStop(0, hexToRgba(primary, 0.52));
-      haloGrad.addColorStop(0.58, hexToRgba(primary, 0.22));
+      haloGrad.addColorStop(0, hexToRgba(primary, 0.56));
+      haloGrad.addColorStop(0.58, hexToRgba(primary, 0.24));
       haloGrad.addColorStop(1, hexToRgba(primary, 0));
       ctx.fillStyle = haloGrad;
       ctx.beginPath();
       ctx.arc(dx, dy, dabR * 1.45, 0, Math.PI * 2);
       ctx.fill();
 
-      // Organic matte gouache dab shape
       ctx.beginPath();
       ctx.ellipse(dx, dy, dabR * 0.78, dabR * 0.62, tilt, 0, Math.PI * 2);
-      ctx.fillStyle = hexToRgba(primary, 0.78);
+      ctx.fillStyle = hexToRgba(primary, 0.84);
       ctx.fill();
 
       ctx.save();
       ctx.clip();
       ctx.beginPath();
-      ctx.ellipse(dx + dabR * 0.2, dy + dabR * 0.12, dabR * 0.55, dabR * 0.44, tilt + 0.45, 0, Math.PI * 2);
-      ctx.fillStyle = hexToRgba(accent, 0.36);
+      ctx.ellipse(
+        dx + dabR * 0.2,
+        dy + dabR * 0.12,
+        dabR * 0.55,
+        dabR * 0.44,
+        tilt + 0.45,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fillStyle = hexToRgba(accent, 0.38);
       ctx.fill();
       if (grainPatternRef.current) {
-        ctx.globalAlpha = 0.55 * dabFade;
+        ctx.globalAlpha = 0.52 * dabFade;
         ctx.fillStyle = grainPatternRef.current;
         ctx.fillRect(dx - dabR, dy - dabR, dabR * 2, dabR * 2);
       }
       ctx.restore();
 
-      // Delicate hand-inked island contour whisper
       ctx.beginPath();
       ctx.ellipse(dx, dy, dabR * 0.78, dabR * 0.62, tilt, 0, Math.PI * 2);
       ctx.strokeStyle = "rgba(62, 81, 92, 0.38)";
@@ -781,15 +877,26 @@ export function SpinningGlobe({
       ctx.restore();
     };
 
-    for (const [code, wash] of countryMap) {
-      if (drawnCountryCodes.has(code)) continue;
-      for (let s = 0; s < wash.spots.length; s++) {
-        const spot = wash.spots[s];
-        paintSmallTerritoryDab(spot.lng, spot.lat, spot.primary, spot.accent, spot.weight);
+    if (fromWashMap) {
+      const outAlpha = 1 - washFadeT;
+      for (const [code, wash] of fromWashMap) {
+        if (drawnCountryCodes.has(code) || countryMap.has(code)) continue;
+        for (let s = 0; s < wash.spots.length; s++) {
+          const spot = wash.spots[s];
+          paintSmallTerritoryDab(spot.lng, spot.lat, spot.primary, spot.accent, spot.weight, outAlpha);
+        }
       }
     }
 
-    // Also dab any placed pin that has coordinates without a countryCode in countryMap
+    for (const [code, wash] of countryMap) {
+      if (drawnCountryCodes.has(code)) continue;
+      const inAlpha = fromWashMap && !fromWashMap.has(code) ? washFadeT : 1;
+      for (let s = 0; s < wash.spots.length; s++) {
+        const spot = wash.spots[s];
+        paintSmallTerritoryDab(spot.lng, spot.lat, spot.primary, spot.accent, spot.weight, inAlpha);
+      }
+    }
+
     for (let i = 0; i < allPlacedPins.length; i++) {
       const pin = allPlacedPins[i];
       const place = pin.place;
@@ -800,11 +907,39 @@ export function SpinningGlobe({
       paintSmallTerritoryDab(place.lng, place.lat, pigment.primary, pigment.accent, 1);
     }
 
-    // 7. Front-hemisphere projection, honest place cues, and smoothed collision spacing
-    const rimMargin = 18;
-    const minSep = clamp(42 + zoom * 2.5, 38, 54);
+    // 6c. 2026 matte-gouache spherical 3D shading:
+    // Directional upper-left studio paper daylight + gentle spherical limb darkening / ambient terminator
+    const sphereShade = ctx.createRadialGradient(
+      cx - radius * 0.34,
+      cy - radius * 0.34,
+      radius * 0.06,
+      cx + radius * 0.08,
+      cy + radius * 0.08,
+      radius * 1.18,
+    );
+    sphereShade.addColorStop(0, "rgba(255, 255, 253, 0.13)");
+    sphereShade.addColorStop(0.36, "rgba(255, 255, 253, 0.02)");
+    sphereShade.addColorStop(0.62, "rgba(20, 37, 46, 0)");
+    sphereShade.addColorStop(0.84, "rgba(20, 37, 46, 0.065)");
+    sphereShade.addColorStop(0.95, "rgba(20, 37, 46, 0.145)");
+    sphereShade.addColorStop(1, "rgba(20, 37, 46, 0.21)");
+    ctx.fillStyle = sphereShade;
+    ctx.fillRect(cx - radius - 2, cy - radius - 2, radius * 2 + 4, radius * 2 + 4);
 
-    // Order deterministically with active pin anchored first
+    // 6d. Delicate atmospheric Fresnel-like paper-blue inner rim glow
+    const fresnelRim = ctx.createRadialGradient(cx, cy, radius * 0.79, cx, cy, radius);
+    fresnelRim.addColorStop(0, "rgba(218, 234, 244, 0)");
+    fresnelRim.addColorStop(0.58, "rgba(218, 234, 244, 0.08)");
+    fresnelRim.addColorStop(0.86, "rgba(232, 242, 248, 0.22)");
+    fresnelRim.addColorStop(0.97, "rgba(246, 250, 252, 0.34)");
+    fresnelRim.addColorStop(1, "rgba(252, 253, 253, 0.18)");
+    ctx.fillStyle = fresnelRim;
+    ctx.fillRect(cx - radius - 2, cy - radius - 2, radius * 2 + 4, radius * 2 + 4);
+
+    // 7. Front-hemisphere projection, honest place cues, and land-aware smoothed collision spacing
+    const rimMargin = 18;
+
+    // Order deterministically with active pin prioritized for non-co-located anchors
     const orderedPins =
       selectedId && activePins.some((p) => p.id === selectedId)
         ? [
@@ -818,6 +953,7 @@ export function SpinningGlobe({
       ax: number;
       ay: number;
       fade: number;
+      sphereScale: number;
       visible: boolean;
     };
 
@@ -829,19 +965,19 @@ export function SpinningGlobe({
       const dist = geoDistance(centerLonLat, [place.lng, place.lat]);
 
       if (dist >= MAX_VISIBLE_RAD) {
-        anchors.push({ pin, ax: -200, ay: -200, fade: 0, visible: false });
+        anchors.push({ pin, ax: -200, ay: -200, fade: 0, sphereScale: 1, visible: false });
         continue;
       }
 
       const pt = projection([place.lng, place.lat]);
       if (!pt) {
-        anchors.push({ pin, ax: -200, ay: -200, fade: 0, visible: false });
+        anchors.push({ pin, ax: -200, ay: -200, fade: 0, sphereScale: 1, visible: false });
         continue;
       }
 
       const [ax, ay] = pt;
       if (Math.hypot(ax - cx, ay - cy) > radius - rimMargin) {
-        anchors.push({ pin, ax, ay, fade: 0, visible: false });
+        anchors.push({ pin, ax, ay, fade: 0, sphereScale: 1, visible: false });
         continue;
       }
 
@@ -853,9 +989,13 @@ export function SpinningGlobe({
             : 1 - smoothstep((dist - FADE_START_RAD) / (FADE_END_RAD - FADE_START_RAD));
 
       if (fade <= 0.04) {
-        anchors.push({ pin, ax, ay, fade: 0, visible: false });
+        anchors.push({ pin, ax, ay, fade: 0, sphereScale: 1, visible: false });
         continue;
       }
+
+      // 2.5D spherical foreshortening toward the limb
+      const cosTheta = Math.max(0, Math.cos(dist));
+      const sphereScale = 0.84 + 0.16 * Math.pow(cosTheta, 0.55);
 
       // Honest place visual cue on canvas for region-level entries
       if (place.precision === "region") {
@@ -870,28 +1010,32 @@ export function SpinningGlobe({
         ctx.fill();
       }
 
-      anchors.push({ pin, ax, ay, fade, visible: true });
+      anchors.push({ pin, ax, ay, fade, sphereScale, visible: true });
     }
 
-    // Determine whether globe is actively spinning; freeze targetOffsets during drag/coast/turn
+    // Never run expensive geoContains during drag, pinch, coast, rotation, or active wheel-zoom frames
     const isDragging = pointersRef.current.size === 1 && !pinchStartRef.current;
-    const isCoasting = Math.hypot(velRef.current[0], velRef.current[1]) > 0.025;
+    const isPinching = pinchStartRef.current !== null;
+    const isCoasting = Math.hypot(velRef.current[0], velRef.current[1]) > COAST_STOP_EPS;
     const isRotatingAnim = animRef.current !== null;
-    const isSpinning = isDragging || isCoasting || isRotatingAnim;
+    const isZoomSettling = Math.abs(targetZoomRef.current - zoom) > ZOOM_SNAP_EPS * 1.5;
+    const isMoving =
+      isDragging || isPinching || isCoasting || isRotatingAnim || isZoomSettling || camStillMoving;
 
-    const pinSetKey = `${orderedPins.map((p) => p.id).join(",")}|${selectedId ?? ""}|${Math.round(width)}x${Math.round(height)}|${open ? 1 : 0}`;
+    const pinSetKey = `${orderedPins.map((p) => p.id).join(",")}|${Math.round(width)}x${Math.round(height)}|${open ? 1 : 0}`;
     const zoomChanged = Math.abs(zoom - lastTargetZoomRef.current) > 0.04;
     const pinSetOrLayoutChanged = pinSetKey !== lastTargetKeyRef.current;
-    const justSettled = wasSpinningRef.current && !isSpinning;
+    const justSettled = wasMovingRef.current && !isMoving;
     const shouldRecomputeTargets =
-      !isSpinning || zoomChanged || pinSetOrLayoutChanged || justSettled || !hasTargetsRef.current;
+      !hasTargetsRef.current ||
+      pinSetOrLayoutChanged ||
+      justSettled ||
+      (!isMoving && zoomChanged);
 
-    wasSpinningRef.current = isSpinning;
+    wasMovingRef.current = isMoving;
 
     if (shouldRecomputeTargets) {
-      const placedScreen: Array<{ x: number; y: number }> = [];
       const activeIdSet = new Set(orderedPins.map((p) => p.id));
-
       for (const existingId of Array.from(targetOffsetsRef.current.keys())) {
         if (!activeIdSet.has(existingId)) {
           targetOffsetsRef.current.delete(existingId);
@@ -899,38 +1043,48 @@ export function SpinningGlobe({
         }
       }
 
+      const visibleInputs: ProjectedPinInput[] = [];
       for (let i = 0; i < anchors.length; i++) {
         const item = anchors[i];
         if (!item.visible) continue;
+        visibleInputs.push({
+          id: item.pin.id,
+          ax: item.ax,
+          ay: item.ay,
+          countryCode: item.pin.place?.countryCode?.trim().toUpperCase() || null,
+        });
+      }
 
-        let sx = item.ax;
-        let sy = item.ay;
-        for (let step = 1; step <= 40; step++) {
-          let collides = false;
-          for (let j = 0; j < placedScreen.length; j++) {
-            if (Math.hypot(placedScreen[j].x - sx, placedScreen[j].y - sy) < minSep) {
-              collides = true;
-              break;
+      const classifyLand: LandClassifier = (x, y, countryCode) => {
+        const lonLat = projection.invert?.([x, y]);
+        if (!lonLat || !Number.isFinite(lonLat[0]) || !Number.isFinite(lonLat[1])) {
+          return "ocean";
+        }
+        if (countryCode) {
+          const feats = countryFeaturesByAlpha2.get(countryCode);
+          if (feats) {
+            for (let f = 0; f < feats.length; f++) {
+              if (geoContains(feats[f], lonLat)) return "own-country";
             }
           }
-          if (!collides) break;
-          const angle = step * GOLDEN_ANGLE;
-          const d = minSep * 0.56 * Math.sqrt(step);
-          const candX = item.ax + d * Math.cos(angle);
-          const candY = item.ay + d * Math.sin(angle);
-          if (Math.hypot(candX - cx, candY - cy) <= radius - rimMargin) {
-            sx = candX;
-            sy = candY;
-          }
         }
+        if (geoContains(landFeature, lonLat)) return "land";
+        return "ocean";
+      };
 
-        placedScreen.push({ x: sx, y: sy });
-        const nextTarget = { dx: sx - item.ax, dy: sy - item.ay };
-        targetOffsetsRef.current.set(item.pin.id, nextTarget);
+      const computed = computePinOffsets(visibleInputs, {
+        cx,
+        cy,
+        radius,
+        zoom,
+        rimMargin,
+        classifyLand,
+      });
 
-        // Snap on very first appearance of a pin so initial layout has no startup drift
-        if (!currentOffsetsRef.current.has(item.pin.id)) {
-          currentOffsetsRef.current.set(item.pin.id, { ...nextTarget });
+      for (const [id, nextTarget] of computed) {
+        targetOffsetsRef.current.set(id, nextTarget);
+        if (!currentOffsetsRef.current.has(id)) {
+          currentOffsetsRef.current.set(id, { ...nextTarget });
         }
       }
 
@@ -940,21 +1094,24 @@ export function SpinningGlobe({
     }
 
     // Gently interpolate currentOffset toward targetOffset over ~180ms (instant if reduced motion)
-    const now = performance.now();
-    const rawDt = lastOffsetTimeRef.current > 0 ? now - lastOffsetTimeRef.current : 16.67;
-    const offsetDt = rawDt > 100 ? 16.67 : clamp(rawDt, 4, 34);
-    lastOffsetTimeRef.current = now;
-
-    const reduceMotion = prefersReducedMotion();
-    const blendAlpha = reduceMotion ? 1 : 1 - Math.exp(-offsetDt / OFFSET_SETTLE_TAU_MS);
+    const blendAlpha = reduceMotion ? 1 : 1 - Math.exp(-frameDt / OFFSET_SETTLE_TAU_MS);
     let offsetsStillMoving = false;
 
     const pinPlacements = new Map<
       string,
-      { x: number; y: number; ax: number; ay: number; fade: number; visible: boolean }
+      {
+        x: number;
+        y: number;
+        ax: number;
+        ay: number;
+        fade: number;
+        sphereScale: number;
+        visible: boolean;
+      }
     >();
 
     const maxRimR = Math.max(0, radius - rimMargin);
+    const placedSpriteCoords: Array<{ x: number; y: number }> = [];
 
     for (let i = 0; i < anchors.length; i++) {
       const item = anchors[i];
@@ -965,6 +1122,7 @@ export function SpinningGlobe({
           ax: item.ax,
           ay: item.ay,
           fade: 0,
+          sphereScale: 1,
           visible: false,
         });
         continue;
@@ -997,24 +1155,23 @@ export function SpinningGlobe({
         sy = cy + (sy - cy) * pull;
       }
 
-      // Delicate leader line + hand-inked city dot/ring only when collision spacing displaced the sprite
-      const displacement = Math.hypot(sx - item.ax, sy - item.ay);
-      if (item.pin.place?.precision === "city" && displacement > 10) {
+      // Delicate dashed leader line + anchor dot whenever ANY pin (city, region, or country) is displaced > 18px
+      if (shouldDrawLeaderLine(sx - item.ax, sy - item.ay)) {
         ctx.save();
-        ctx.globalAlpha = 0.34 * item.fade;
+        ctx.globalAlpha = 0.38 * item.fade;
         ctx.beginPath();
         ctx.moveTo(item.ax, item.ay);
         ctx.lineTo(sx, sy);
         ctx.strokeStyle = "#3E515C";
-        ctx.lineWidth = 0.9;
-        ctx.setLineDash([2, 2.5]);
+        ctx.lineWidth = 0.95;
+        ctx.setLineDash([2.5, 2.5]);
         ctx.stroke();
         ctx.restore();
 
         ctx.save();
-        ctx.globalAlpha = 0.85 * item.fade;
+        ctx.globalAlpha = 0.88 * item.fade;
         ctx.beginPath();
-        ctx.arc(item.ax, item.ay, 2.7, 0, Math.PI * 2);
+        ctx.arc(item.ax, item.ay, 2.6, 0, Math.PI * 2);
         ctx.fillStyle = "#14252E";
         ctx.fill();
         ctx.lineWidth = 1.25;
@@ -1023,12 +1180,14 @@ export function SpinningGlobe({
         ctx.restore();
       }
 
+      placedSpriteCoords.push({ x: sx, y: sy });
       pinPlacements.set(item.pin.id, {
         x: sx,
         y: sy,
         ax: item.ax,
         ay: item.ay,
         fade: item.fade,
+        sphereScale: item.sphereScale,
         visible: true,
       });
     }
@@ -1040,18 +1199,18 @@ export function SpinningGlobe({
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.strokeStyle = "#3E515C";
-    ctx.lineWidth = 1.65;
+    ctx.lineWidth = 1.55;
     ctx.stroke();
 
     ctx.beginPath();
     ctx.arc(cx, cy, radius + 2, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(62, 81, 92, 0.16)";
+    ctx.strokeStyle = "rgba(62, 81, 92, 0.14)";
     ctx.lineWidth = 0.75;
     ctx.stroke();
 
     ctx.restore();
 
-    // 9. Imperatively sync front-hemisphere sprite DOM nodes at 60fps
+    // 9. Imperatively sync front-hemisphere sprite DOM nodes at 60fps with 2.5D foreshortening
     for (const [id, el] of pinNodeMapRef.current) {
       const pos = pinPlacements.get(id);
       const inBounds =
@@ -1072,12 +1231,12 @@ export function SpinningGlobe({
       el.style.visibility = "visible";
       el.style.pointerEvents = "auto";
       el.style.opacity = pos.fade.toFixed(3);
-      el.style.transform = `translate3d(${pos.x.toFixed(1)}px, ${pos.y.toFixed(1)}px, 0)`;
+      el.style.transform = `translate3d(${pos.x.toFixed(1)}px, ${pos.y.toFixed(1)}px, 0) scale(${pos.sphereScale.toFixed(3)})`;
       el.tabIndex = 0;
       el.removeAttribute("aria-hidden");
     }
 
-    // 10. Sync +N overflow cluster badges
+    // 10. Sync +N overflow cluster badges (nudging clear of placed sprites)
     for (let i = 0; i < activeClusters.length; i++) {
       const cluster = activeClusters[i];
       const el = clusterNodeMapRef.current.get(cluster.key);
@@ -1110,11 +1269,31 @@ export function SpinningGlobe({
         continue;
       }
 
-      let bx = pt[0] + 24;
-      let by = pt[1] - 20;
-      if (Math.hypot(bx - cx, by - cy) > radius - rimMargin) {
-        bx = pt[0];
-        by = pt[1];
+      const badgeCandidates: ReadonlyArray<[number, number]> = [
+        [24, -20],
+        [-24, -20],
+        [24, 20],
+        [-24, 20],
+        [0, -28],
+        [0, 28],
+      ];
+      let bx = pt[0];
+      let by = pt[1];
+      let bestScore = -1;
+      for (let c = 0; c < badgeCandidates.length; c++) {
+        const cxCand = pt[0] + badgeCandidates[c][0];
+        const cyCand = pt[1] + badgeCandidates[c][1];
+        if (Math.hypot(cxCand - cx, cyCand - cy) > radius - rimMargin) continue;
+        let minSpriteDist = Number.POSITIVE_INFINITY;
+        for (let s = 0; s < placedSpriteCoords.length; s++) {
+          const d = Math.hypot(placedSpriteCoords[s].x - cxCand, placedSpriteCoords[s].y - cyCand);
+          if (d < minSpriteDist) minSpriteDist = d;
+        }
+        if (minSpriteDist > bestScore) {
+          bestScore = minSpriteDist;
+          bx = cxCand;
+          by = cyCand;
+        }
       }
 
       if (bx < 0 || bx > width || by < 0 || by > height) {
@@ -1126,15 +1305,18 @@ export function SpinningGlobe({
         continue;
       }
 
+      const cosTheta = Math.max(0, Math.cos(dist));
+      const sphereScale = 0.84 + 0.16 * Math.pow(cosTheta, 0.55);
+
       el.style.visibility = "visible";
       el.style.pointerEvents = "auto";
       el.style.opacity = fade.toFixed(3);
-      el.style.transform = `translate3d(${bx.toFixed(1)}px, ${by.toFixed(1)}px, 0)`;
+      el.style.transform = `translate3d(${bx.toFixed(1)}px, ${by.toFixed(1)}px, 0) scale(${sphereScale.toFixed(3)})`;
       el.tabIndex = 0;
       el.removeAttribute("aria-hidden");
     }
 
-    return offsetsStillMoving;
+    return offsetsStillMoving || camStillMoving || washesCrossfading;
   }, [getGlobeMetrics]);
 
   const scheduleTick = useCallback(() => {
@@ -1149,14 +1331,20 @@ export function SpinningGlobe({
 
       if (animRef.current) {
         const anim = animRef.current;
-        const progress = anim.duration <= 0 ? 1 : clamp((now - anim.startTime) / anim.duration, 0, 1);
-        const eased = 1 - Math.pow(1 - progress, 3);
+        const progress =
+          anim.duration <= 0 ? 1 : clamp((now - anim.startTime) / anim.duration, 0, 1);
+        const eased = easeOutCubic(progress);
         const dLon = shortestLonDelta(anim.fromRot[0], anim.toRot[0]);
         rotRef.current = [
           wrapLon(anim.fromRot[0] + dLon * eased),
           clamp(anim.fromRot[1] + (anim.toRot[1] - anim.fromRot[1]) * eased, -MAX_PHI, MAX_PHI),
         ];
-        zoomRef.current = clamp(anim.fromZoom + (anim.toZoom - anim.fromZoom) * eased, MIN_ZOOM, MAX_ZOOM);
+        zoomRef.current = clamp(
+          anim.fromZoom + (anim.toZoom - anim.fromZoom) * eased,
+          MIN_ZOOM,
+          MAX_ZOOM,
+        );
+        targetZoomRef.current = zoomRef.current;
         syncZoomBucket(zoomRef.current);
 
         if (progress < 1) {
@@ -1164,24 +1352,39 @@ export function SpinningGlobe({
         } else {
           animRef.current = null;
         }
-      } else if (pointersRef.current.size === 0) {
-        const [vx, vy] = velRef.current;
-        if (Math.hypot(vx, vy) > 0.025) {
-          const factor = dt / 16.667;
-          rotRef.current = [
-            wrapLon(rotRef.current[0] + vx * factor),
-            clamp(rotRef.current[1] + vy * factor, -MAX_PHI, MAX_PHI),
-          ];
-          const damp = Math.pow(0.92, factor);
-          velRef.current = [vx * damp, vy * damp];
+      } else {
+        // Exponential-damped wheel zoom convergence at 60fps
+        const zDiff = targetZoomRef.current - zoomRef.current;
+        if (Math.abs(zDiff) > ZOOM_SNAP_EPS) {
+          const zAlpha = 1 - Math.exp(-dt / ZOOM_SETTLE_TAU_MS);
+          zoomRef.current = clamp(zoomRef.current + zDiff * zAlpha, MIN_ZOOM, MAX_ZOOM);
+          syncZoomBucket(zoomRef.current);
           keepGoing = true;
-        } else {
-          velRef.current = [0, 0];
+        } else if (zDiff !== 0) {
+          zoomRef.current = targetZoomRef.current;
+          syncZoomBucket(zoomRef.current);
+        }
+
+        // Silky inertia coast after touch/mouse flick
+        if (pointersRef.current.size === 0) {
+          const [vx, vy] = velRef.current;
+          if (Math.hypot(vx, vy) > COAST_STOP_EPS) {
+            const factor = dt / 16.667;
+            rotRef.current = [
+              wrapLon(rotRef.current[0] + vx * factor),
+              clamp(rotRef.current[1] + vy * factor, -MAX_PHI, MAX_PHI),
+            ];
+            const damp = Math.pow(0.935, factor);
+            velRef.current = [vx * damp, vy * damp];
+            keepGoing = true;
+          } else {
+            velRef.current = [0, 0];
+          }
         }
       }
 
-      const offsetsMoving = renderFrame();
-      if (keepGoing || offsetsMoving) {
+      const stillAnimating = renderFrame();
+      if (keepGoing || stillAnimating) {
         rafRef.current = requestAnimationFrame(step);
       }
     };
@@ -1190,8 +1393,8 @@ export function SpinningGlobe({
   }, [renderFrame, syncZoomBucket]);
 
   const renderAndSettle = useCallback(() => {
-    const offsetsMoving = renderFrame();
-    if (offsetsMoving) {
+    const stillAnimating = renderFrame();
+    if (stillAnimating) {
       scheduleTick();
     }
   }, [renderFrame, scheduleTick]);
@@ -1203,7 +1406,8 @@ export function SpinningGlobe({
         wrapLon(targetRot[0]),
         clamp(targetRot[1], -MAX_PHI, MAX_PHI),
       ];
-      const nextZoom = clamp(targetZoom ?? zoomRef.current, MIN_ZOOM, MAX_ZOOM);
+      const nextZoom = clamp(targetZoom ?? targetZoomRef.current, MIN_ZOOM, MAX_ZOOM);
+      targetZoomRef.current = nextZoom;
 
       if (prefersReducedMotion() || duration <= 0) {
         animRef.current = null;
@@ -1227,26 +1431,50 @@ export function SpinningGlobe({
     [renderAndSettle, scheduleTick, syncZoomBucket],
   );
 
-  // Measure globe stage via ResizeObserver
+  // Measure globe stage via ResizeObserver and repaint synchronously (zero stretched frames)
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
     const update = () => {
-      const rect = el.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        setSize({ width: rect.width, height: rect.height });
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (w > 0 && h > 0) {
+        const prevW = stageSizeRef.current.width;
+        const prevH = stageSizeRef.current.height;
+        stageSizeRef.current = { width: w, height: h };
+        if (Math.abs(w - prevW) > 120 || Math.abs(h - prevH) > 120) {
+          camGeomRef.current = null;
+        }
+        renderAndSettle();
       }
     };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [renderAndSettle]);
 
-  // Re-render canvas whenever data, layout size, or visible sprites update
+  // Trigger ~300ms gouache wash crossfade whenever country washes change (plane switch / Time Ribbon)
+  useEffect(() => {
+    const prev = prevWashesRef.current;
+    prevWashesRef.current = washes;
+    if (!prev || (prev.size === 0 && washes.size === 0)) return;
+    if (prefersReducedMotion()) {
+      washTransRef.current = null;
+      return;
+    }
+    washTransRef.current = {
+      from: prev,
+      to: washes,
+      startTime: performance.now(),
+      duration: WASH_FADE_MS,
+    };
+  }, [washes]);
+
+  // Re-render canvas whenever data, sheet state, or visible sprites update
   useEffect(() => {
     renderAndSettle();
-  }, [renderAndSettle, size, washes, shownPins, clusters, sheetOpen, activePinId, lang, plane]);
+  }, [renderAndSettle, washes, shownPins, clusters, sheetOpen, activePinId, lang, plane]);
 
   // Clean up any active animation frame on unmount
   useEffect(() => {
@@ -1269,8 +1497,8 @@ export function SpinningGlobe({
     prevPlaneRef.current = plane;
     if (placedPins.length === 0) return;
 
-    const { size: sz, sheetOpen: open } = dataRef.current;
-    const { width, height } = sz;
+    const { width, height } = stageSizeRef.current;
+    const { sheetOpen: open } = dataRef.current;
     const { cx, cy, baseRadius } = getGlobeMetrics(width, height, open);
     const edgeMargin = 18;
     const hasVisiblePinAt = (rot: [number, number], zoom: number): boolean => {
@@ -1317,7 +1545,7 @@ export function SpinningGlobe({
     );
   }, [focusRequest, animateTo]);
 
-  // Non-passive wheel zoom on canvas
+  // Non-passive smooth exponential-damped wheel zoom on canvas
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -1325,18 +1553,37 @@ export function SpinningGlobe({
       e.preventDefault();
       animRef.current = null;
       velRef.current = [0, 0];
-      const nextZoom = clamp(zoomRef.current * Math.exp(-e.deltaY * 0.0018), MIN_ZOOM, MAX_ZOOM);
-      zoomRef.current = nextZoom;
-      syncZoomBucket(nextZoom);
-      renderAndSettle();
+
+      const deltaPx =
+        e.deltaMode === 1
+          ? e.deltaY * 18
+          : e.deltaMode === 2
+            ? e.deltaY * 240
+            : e.deltaY;
+      const clampedDelta = clamp(deltaPx, -180, 180);
+      const nextTarget = clamp(
+        targetZoomRef.current * Math.exp(-clampedDelta * 0.0022),
+        MIN_ZOOM,
+        MAX_ZOOM,
+      );
+      targetZoomRef.current = nextTarget;
+
+      if (prefersReducedMotion()) {
+        zoomRef.current = nextTarget;
+        syncZoomBucket(nextTarget);
+        renderAndSettle();
+      } else {
+        scheduleTick();
+      }
     };
     canvas.addEventListener("wheel", onWheel, { passive: false });
     return () => canvas.removeEventListener("wheel", onWheel);
-  }, [renderAndSettle, syncZoomBucket]);
+  }, [renderAndSettle, scheduleTick, syncZoomBucket]);
 
   const startPointerOnGlobe = useCallback((pointerId: number, clientX: number, clientY: number) => {
     animRef.current = null;
     velRef.current = [0, 0];
+    targetZoomRef.current = zoomRef.current;
     userSpunRef.current = true;
 
     pointersRef.current.set(pointerId, { x: clientX, y: clientY });
@@ -1368,16 +1615,21 @@ export function SpinningGlobe({
           MAX_ZOOM,
         );
         zoomRef.current = nextZoom;
+        targetZoomRef.current = nextZoom;
         syncZoomBucket(nextZoom);
         renderAndSettle();
         return;
       }
 
       if (pointersRef.current.size === 1) {
+        const now = performance.now();
+        const moveDt = clamp(now - lastMoveTimeRef.current, 4, 48);
         const dx = curr.x - prev.x;
         const dy = curr.y - prev.y;
-        const { size: sz, sheetOpen: open } = dataRef.current;
-        const { baseRadius } = getGlobeMetrics(sz.width, sz.height, open);
+        const { width, height } = stageSizeRef.current;
+        const { sheetOpen: open } = dataRef.current;
+        const baseRadius =
+          camGeomRef.current?.baseRadius ?? getGlobeMetrics(width, height, open).baseRadius;
         const radius = baseRadius * zoomRef.current;
         const degPerPx = 180 / (Math.PI * Math.max(80, radius));
         const dLon = dx * degPerPx;
@@ -1388,11 +1640,15 @@ export function SpinningGlobe({
           clamp(rotRef.current[1] + dPhi, -MAX_PHI, MAX_PHI),
         ];
 
+        // Time-invariant velocity EMA normalized to 60fps frame step for silky mobile flicks
+        const instVx = clamp((dLon / moveDt) * 16.667, -9, 9);
+        const instVy = clamp((dPhi / moveDt) * 16.667, -6, 6);
+        const emaAlpha = 1 - Math.exp(-moveDt / VEL_EMA_TAU_MS);
         velRef.current = [
-          velRef.current[0] * 0.45 + dLon * 0.55,
-          velRef.current[1] * 0.45 + dPhi * 0.55,
+          velRef.current[0] + (instVx - velRef.current[0]) * emaAlpha,
+          velRef.current[1] + (instVy - velRef.current[1]) * emaAlpha,
         ];
-        lastMoveTimeRef.current = performance.now();
+        lastMoveTimeRef.current = now;
         renderFrame();
       }
     },
@@ -1406,11 +1662,11 @@ export function SpinningGlobe({
         pinchStartRef.current = null;
       }
       if (pointersRef.current.size === 0) {
-        const stale = performance.now() - lastMoveTimeRef.current > 85;
+        const stale = performance.now() - lastMoveTimeRef.current > 95;
         if (stale || prefersReducedMotion()) {
           velRef.current = [0, 0];
           renderAndSettle();
-        } else if (Math.hypot(velRef.current[0], velRef.current[1]) > 0.05) {
+        } else if (Math.hypot(velRef.current[0], velRef.current[1]) > 0.045) {
           scheduleTick();
         } else {
           velRef.current = [0, 0];
@@ -1467,8 +1723,6 @@ export function SpinningGlobe({
       startPointerOnGlobe(e.pointerId, sd.startX, sd.startY);
       movePointerOnGlobe(e.pointerId, e.clientX, e.clientY);
 
-      // Hand off capture to the always-visible canvas so dragging stays alive
-      // even if the starting sprite rotates past the globe rim.
       const canvas = canvasRef.current;
       if (canvas) {
         try {
@@ -1510,7 +1764,8 @@ export function SpinningGlobe({
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
 
-    const { cx, cy, baseRadius } = getGlobeMetrics(size.width, size.height, sheetOpen);
+    const { width, height } = stageSizeRef.current;
+    const { cx, cy, baseRadius } = camGeomRef.current ?? getGlobeMetrics(width, height, sheetOpen);
     const radius = baseRadius * zoomRef.current;
     const projection = geoOrthographic()
       .scale(radius)
@@ -1519,7 +1774,8 @@ export function SpinningGlobe({
       .clipAngle(90);
 
     const inverted = projection.invert?.([x, y]);
-    const nextZoom = zoomRef.current >= 4.2 ? 1 : clamp(zoomRef.current * 1.75, MIN_ZOOM, MAX_ZOOM);
+    const nextZoom =
+      targetZoomRef.current >= 4.2 ? 1 : clamp(targetZoomRef.current * 1.75, MIN_ZOOM, MAX_ZOOM);
     if (inverted && Number.isFinite(inverted[0]) && Number.isFinite(inverted[1])) {
       animateTo([wrapLon(-inverted[0]), clamp(-inverted[1], -MAX_PHI, MAX_PHI)], nextZoom, 460);
     } else {
@@ -1547,10 +1803,10 @@ export function SpinningGlobe({
       animateTo([rotRef.current[0], rotRef.current[1] + step], undefined, 220);
     } else if (e.key === "+" || e.key === "=") {
       e.preventDefault();
-      animateTo(rotRef.current, clamp(zoomRef.current * 1.4, MIN_ZOOM, MAX_ZOOM), 260);
+      animateTo(rotRef.current, clamp(targetZoomRef.current * 1.4, MIN_ZOOM, MAX_ZOOM), 260);
     } else if (e.key === "-" || e.key === "_") {
       e.preventDefault();
-      animateTo(rotRef.current, clamp(zoomRef.current / 1.4, MIN_ZOOM, MAX_ZOOM), 260);
+      animateTo(rotRef.current, clamp(targetZoomRef.current / 1.4, MIN_ZOOM, MAX_ZOOM), 260);
     } else if (e.key === "0") {
       e.preventDefault();
       animateTo(defaultRotationForPins(placedPins), 1, 460);
@@ -1558,10 +1814,10 @@ export function SpinningGlobe({
   }
 
   const handleZoomIn = () =>
-    animateTo(rotRef.current, clamp(zoomRef.current * 1.45, MIN_ZOOM, MAX_ZOOM), 320);
+    animateTo(rotRef.current, clamp(targetZoomRef.current * 1.45, MIN_ZOOM, MAX_ZOOM), 320);
 
   const handleZoomOut = () =>
-    animateTo(rotRef.current, clamp(zoomRef.current / 1.45, MIN_ZOOM, MAX_ZOOM), 320);
+    animateTo(rotRef.current, clamp(targetZoomRef.current / 1.45, MIN_ZOOM, MAX_ZOOM), 320);
 
   const handleResetGlobe = () => {
     userSpunRef.current = false;
@@ -1586,7 +1842,7 @@ export function SpinningGlobe({
       />
 
       <div className={styles.spriteLayer}>
-        {shownPins.map((pin) => {
+        {shownPins.map((pin, idx) => {
           const isSelected = pin.id === activePinId;
           const isDimmed = Boolean(activePinId && !isSelected);
           const placeStr = formatHonestPlace(pin.place, lang);
@@ -1630,6 +1886,7 @@ export function SpinningGlobe({
                   src={pin.spriteUrl}
                   alt=""
                   className={styles.spriteImg}
+                  style={{ animationDelay: `${Math.min(idx * 22, 140)}ms` }}
                   draggable={false}
                   onError={() => onSpriteBroken(pin.id)}
                 />
@@ -1665,7 +1922,7 @@ export function SpinningGlobe({
               }
               animateTo(
                 [wrapLon(-cluster.lng), clamp(-cluster.lat, -MAX_PHI, MAX_PHI)],
-                clamp(Math.max(zoomRef.current * 1.9, 3.0), MIN_ZOOM, MAX_ZOOM),
+                clamp(Math.max(targetZoomRef.current * 1.9, 3.0), MIN_ZOOM, MAX_ZOOM),
                 560,
               );
             }}

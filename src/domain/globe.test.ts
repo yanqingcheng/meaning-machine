@@ -247,4 +247,31 @@ describe("countryWashes dynamic country and regional gouache colouring", () => {
     // Even a legacy pin with no palettes gives Mexico a real gouache fill, never blank/grey
     expect(hexToOklch(washes.get("MX")!.dominantPrimary)!.chroma).toBeGreaterThan(0.03);
   });
+
+  it("keeps earthy muted pigments like #905530 rich and legible on small countries", () => {
+    const pin = makePin({
+      id: "gb-roast",
+      spritePalette: makePalette("#905530", "#4b7a6b"),
+      place: {
+        publicLabel: "United Kingdom",
+        countryCode: "GB",
+        lat: 54,
+        lng: -2,
+        precision: "country",
+        precisionKm: 400,
+      },
+    });
+
+    const washes = countryWashes([pin]);
+    const gb = washes.get("GB")!;
+    const raw = hexToOklch("#905530")!;
+    const washed = hexToOklch(gb.dominantPrimary)!;
+
+    // Retains earthy chroma and warm depth without washing out to near-white or turning neon
+    expect(Math.cos(washed.hue - raw.hue)).toBeGreaterThan(0.98);
+    expect(washed.chroma).toBeGreaterThan(0.08);
+    expect(washed.chroma).toBeLessThanOrEqual(0.155);
+    expect(washed.light).toBeGreaterThanOrEqual(0.46);
+    expect(washed.light).toBeLessThanOrEqual(0.58);
+  });
 });

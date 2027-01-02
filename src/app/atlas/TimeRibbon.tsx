@@ -109,10 +109,18 @@ export type TimeRibbonProps = {
   lang: SiteLocale;
   stops: TimeStop[];
   stopIndex: number;
+  hidden?: boolean;
   onChangeIndex: (index: number) => void;
 };
 
-export function TimeRibbon({ pins, lang, stops, stopIndex, onChangeIndex }: TimeRibbonProps) {
+export function TimeRibbon({
+  pins,
+  lang,
+  stops,
+  stopIndex,
+  hidden = false,
+  onChangeIndex,
+}: TimeRibbonProps) {
   const safeIndex = Math.min(Math.max(0, stopIndex), Math.max(0, stops.length - 1));
   const currentStop = stops[safeIndex] ?? stops[0];
 
@@ -191,12 +199,14 @@ export function TimeRibbon({ pins, lang, stops, stopIndex, onChangeIndex }: Time
             max={stops.length - 1}
             step={1}
             value={safeIndex}
+            disabled={hidden}
+            tabIndex={hidden ? -1 : undefined}
             onChange={(e) => onChangeIndex(Number(e.target.value))}
           />
         </div>
         <span className={styles.ribbonEdge}>{rightEdge}</span>
       </div>
-      <p className={styles.ribbonStatus} aria-live="polite">
+      <p className={styles.ribbonStatus} aria-live={hidden ? "off" : "polite"}>
         {statusText}
       </p>
     </div>

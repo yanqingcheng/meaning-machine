@@ -87,8 +87,13 @@ export function pinPigment(pin: PublicAtlasPin): PinPigment {
 }
 
 function softenWash(color: OklchColor): string {
-  const light = Math.min(0.76, Math.max(0.46, color.light * 0.82 + 0.64 * 0.18));
-  const chroma = Math.min(0.135, color.chroma * 0.82);
+  // Keep calm matte gouache on vivid inputs while preserving earthy/muted pigments
+  // (such as #905530 terracotta-umber) so small countries stay legible on cotton paper.
+  const light = Math.min(0.73, Math.max(0.46, color.light * 0.86 + 0.58 * 0.14));
+  const chroma = Math.min(
+    0.152,
+    color.chroma <= 0.11 ? color.chroma * 0.96 : 0.1056 + (color.chroma - 0.11) * 0.55,
+  );
   return oklchToHex(light, chroma, color.hue);
 }
 
