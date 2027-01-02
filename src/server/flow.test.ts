@@ -1113,3 +1113,181 @@ it("resolves freeform places in one batched call, preserves places in edit(), an
     resolveSpy.mockRestore();
   }
 });
+
+it("rejects a stale concurrent PATCH me/entry place edit instead of overwriting Nowhere specific", async () => {
+  const token = demoToken();
+  await api("session", { age: true, lang: "en", code: "", source: "direct" }, token);
+  const b: Bundle = await api(
+    "draft",
+    {
+      lang: "en",
+      items: [
+        { slot: "ideal", text: "Quiet hillside porch.", where: "Kyoto, Japan", when: "" },
+        { slot: "memory0", text: "Evening cicadas.", where: "Osaka, Japan", when: "2019" },
+      ],
+    },
+    token,
+  );
+  const entryId = b.entries[0].id;
+
+  const gemini = await import("./gemini");
+  let releasePlace!: (value: Awaited<ReturnType<typeof gemini.resolvePlaces>>) => void;
+  let markStarted!: () => void;
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
+  const resolveSpy = vi.spyOn(gemini, "resolvePlaces").mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        releasePlace = resolve;
+        markStarted();
+      }),
+  );
+
+  try {
+    const slowPlaceEdit = api("me/entry", { entryId, where: "Bath, UK" }, token, "PATCH");
+    await started;
+
+    const clearToNowhere = await api("me/entry", { entryId, where: "" }, token, "PATCH");
+    expect(clearToNowhere.entry.place).toBeNull();
+
+    releasePlace([
+      {
+        publicLabel: "Bath, UK",
+        countryCode: "GB",
+        lat: 51.381,
+        lng: -2.359,
+        precision: "city",
+        precisionKm: 25,
+      },
+    ]);
+
+    await expect(slowPlaceEdit).rejects.toThrow(
+      "409 This entry changed while saving. Please try again.",
+    );
+    expect((await store.get("entries", entryId))?.place).toBeNull();
+  } finally {
+    resolveSpy.mockRestore();
+  }
+});
+
+it("rejects create() with 409 if a captured interview turn is discarded mid-request", async () => {
+  const token = demoToken();
+  await api("session", { age: true, lang: "en", code: "", source: "direct" }, token);
+  const attemptId = crypto.randomUUID();
+  await api(
+    "interview/turn",
+    { slot: "memory0", attemptId, text: "Draft answer to be discarded", lang: "en" },
+    token,
+  );
+
+  const gemini = await import("./gemini");
+  let releasePlace!: (value: Awaited<ReturnType<typeof gemini.resolvePlaces>>) => void;
+  let markStarted!: () => void;
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
+  const resolveSpy = vi.spyOn(gemini, "resolvePlaces").mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        releasePlace = resolve;
+        markStarted();
+      }),
+  );
+
+  try {
+    const pendingDraft = api(
+      "draft",
+      {
+        lang: "en",
+        items: [
+          { slot: "ideal", text: "Sunlit studio.", where: "Bath, UK", when: "" },
+          { slot: "memory0", attemptId, text: "", where: "", when: "" },
+        ],
+      },
+      token,
+    );
+    await started;
+
+    await api("interview/turn", { slot: "memory0", attemptId }, token, "DELETE");
+
+    releasePlace([
+      {
+        publicLabel: "Bath, UK",
+        countryCode: "GB",
+        lat: 51.381,
+        lng: -2.359,
+        precision: "city",
+        precisionKm: 25,
+      },
+    ]);
+
+    await expect(pendingDraft).rejects.toThrow(
+      "409 This answer is no longer available. Start a new answer.",
+    );
+    const me = await api("me", undefined, token);
+    expect(me.bundles).toHaveLength(0);
+    expect(me.user.stats.entriesCount).toBe(0);
+  } finally {
+    resolveSpy.mockRestore();
+  }
+});
+
+it("invokes Turnstile challenge on PATCH draft, PATCH me/entry, and POST me/memories", async () => {
+  const token = demoToken();
+  await api("session", { age: true, lang: "en", code: "", source: "direct" }, token);
+  const b: Bundle = await api(
+    "draft",
+    {
+      lang: "en",
+      items: [
+        { slot: "ideal", text: "Warm cedar desk.", where: "Kyoto, Japan", when: "" },
+        { slot: "memory0", text: "Autumn river walk.", where: "", when: "2021" },
+      ],
+    },
+    token,
+  );
+
+  const auth = await import("./auth");
+  const challengeSpy = vi.spyOn(auth, "challenge");
+  try {
+    await api(
+      "draft",
+      {
+        id: b.contribution.id,
+        revision: b.contribution.revision,
+        scene: b.card?.currentScenePrompt,
+        entries: b.entries.map((e) => ({
+          text: e.rawText ?? "",
+          where: e.place?.publicLabel ?? "",
+          when: e.time?.originalText ?? "",
+          sprite: e.sprite.currentPrompt ?? "A charm",
+          language: e.originalLanguage,
+        })),
+      },
+      token,
+      "PATCH",
+    );
+    expect(challengeSpy).toHaveBeenCalledTimes(1);
+
+    await api(
+      "me/entry",
+      { entryId: b.entries[1].id, where: "Bath, UK" },
+      token,
+      "PATCH",
+    );
+    expect(challengeSpy).toHaveBeenCalledTimes(2);
+
+    await api(
+      "me/memories",
+      {
+        lang: "en",
+        items: [{ slot: "memory0", text: "Winter rain", where: "Bath, UK", when: "" }],
+      },
+      token,
+    );
+    expect(challengeSpy).toHaveBeenCalledTimes(3);
+  } finally {
+    challengeSpy.mockRestore();
+  }
+});

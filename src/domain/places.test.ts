@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   coerceHonestPlace,
+  isCoarsePublicLabel,
   matchClosePlace,
   place,
   places,
@@ -93,10 +94,116 @@ describe("global coarse places gazetteer", () => {
 
     expect(matchClosePlace("sao paulo")?.publicLabel).toBe("São Paulo, Brazil");
     expect(matchClosePlace("london")?.publicLabel).toBe("London, UK");
-    expect(matchClosePlace("kyot")?.publicLabel).toBe("Kyoto, Japan");
+    expect(matchClosePlace("Kyoto")?.publicLabel).toBe("Kyoto, Japan");
+    expect(matchClosePlace("kyoto, japan")?.publicLabel).toBe("Kyoto, Japan");
+    expect(matchClosePlace("United Kingdom")?.publicLabel).toBe("United Kingdom");
+    expect(matchClosePlace("Sing")).toBeNull();
+    expect(matchClosePlace("Port")).toBeNull();
+    expect(matchClosePlace("kyot")).toBeNull();
     expect(matchClosePlace("a")).toBeNull();
     expect(matchClosePlace("in my dreams")).toBeNull();
     expect(matchClosePlace("123 Main St")).toBeNull();
+  });
+
+  it("enforces independent code-level INV-3 coarsening in isCoarsePublicLabel and coerceHonestPlace", () => {
+    for (const p of places) {
+      expect(isCoarsePublicLabel(p.label)).toBe(true);
+    }
+
+    const allowedLabels = [
+      "Barnet, North London",
+      "Bath, UK",
+      "St. Louis, USA",
+      "St. Petersburg, Russia",
+      "Saint-Malo, France",
+      "New York City, USA",
+      "São Paulo, Brazil",
+      "箱根, 日本",
+      "DR Congo",
+    ];
+    for (const label of allowedLabels) {
+      expect(isCoarsePublicLabel(label)).toBe(true);
+      const coerced = coerceHonestPlace("memory", label, {
+        publicLabel: label,
+        countryCode: null,
+        lat: 35.2,
+        lng: 139.1,
+        precision: "city",
+        precisionKm: 25,
+      });
+      expect(coerced?.publicLabel).toBe(label);
+    }
+
+    const blockedLabels = [
+      "12 Example Street, AB1 2CD (51.12345, -0.23456)",
+      "AB1 2CD",
+      "94107",
+      "東京都渋谷区１−２−３",
+      "Baker St., London",
+      "Baker St, London",
+      "Oxford Rd., Reading",
+      "My nan's house, Devon",
+      "user@example.com",
+      "https://example.com",
+      "www.example.com",
+      "London (N, W)",
+      "51°N 0°W",
+    ];
+    for (const label of blockedLabels) {
+      expect(isCoarsePublicLabel(label)).toBe(false);
+    }
+
+    // Fail-closed privacy fallback to canonical country entry when countryCode is valid
+    const gbFallback = coerceHonestPlace(
+      "memory",
+      "12 Example Street, AB1 2CD (51.12345, -0.23456)",
+      {
+        publicLabel: "12 Example Street, AB1 2CD (51.12345, -0.23456)",
+        countryCode: "GB",
+        lat: 51.12345,
+        lng: -0.23456,
+        precision: "city",
+        precisionKm: 25,
+      },
+    );
+    const uk = places.find((p) => p.label === "United Kingdom")!;
+    expect(gbFallback).toEqual({
+      originalText: "12 Example Street, AB1 2CD (51.12345, -0.23456)",
+      publicLabel: "United Kingdom",
+      countryCode: "GB",
+      lat: Math.round(uk.lat * 10) / 10,
+      lng: Math.round(uk.lng * 10) / 10,
+      precision: "country",
+      precisionKm: uk.km,
+      relation: "happened_here",
+    });
+
+    // Fail-closed privacy fallback to null when countryCode is absent or invalid
+    expect(
+      coerceHonestPlace("memory", "12 Example Street, AB1 2CD (51.12345, -0.23456)", {
+        publicLabel: "12 Example Street, AB1 2CD (51.12345, -0.23456)",
+        countryCode: null,
+        lat: 51.12345,
+        lng: -0.23456,
+        precision: "city",
+        precisionKm: 25,
+      }),
+    ).toBeNull();
+    expect(
+      coerceHonestPlace("ideal", "Baker St., London", {
+        publicLabel: "Baker St., London",
+        countryCode: "GB",
+        lat: 51.523,
+        lng: -0.158,
+        precision: "city",
+        precisionKm: 25,
+      }),
+    ).toMatchObject({
+      publicLabel: "United Kingdom",
+      countryCode: "GB",
+      precision: "country",
+      relation: "imagined_here",
+    });
   });
 
   it("enforces INV-3 rounding, precisionKm bounds, countryCode validation, and null handling in coerceHonestPlace", () => {

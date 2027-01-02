@@ -320,6 +320,11 @@ export function PlacePicker({
     <div
       ref={rootRef}
       className={className ? `${styles.field} ${className}` : styles.field}
+      onBlur={(e) => {
+        if (!disabled && !rootRef.current?.contains(e.relatedTarget as Node | null)) {
+          commitFreeform(query);
+        }
+      }}
     >
       <label htmlFor={inputId} className={styles.fieldLabel}>
         {fieldLabel}
@@ -351,12 +356,8 @@ export function PlacePicker({
               setActiveIndex(-1);
               if (!open) setOpen(true);
             }}
-            onBlur={(e) => {
-              if (!rootRef.current?.contains(e.relatedTarget as Node | null)) {
-                commitFreeform(query);
-              }
-            }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === "ArrowDown") {
                 e.preventDefault();
                 if (!open) {
