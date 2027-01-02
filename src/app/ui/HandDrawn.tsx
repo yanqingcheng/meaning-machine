@@ -1,7 +1,11 @@
+"use client";
 import { useId, type CSSProperties, type ReactNode } from "react";
 import styles from "./handdrawn.module.css";
 
 const cx = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(" ");
+
+/** `useId` reduced to characters that are always safe inside `url(#...)`. */
+const useSvgId = () => "g" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
 
 /* ---------------------------------------------------------------- Filters */
 
@@ -13,8 +17,6 @@ type DryBrushProps = {
   reach: string;
   /** 0..1, how much of the edge breaks up. */
   dryness?: number;
-  /** Cut steepness. High gives crisp bristles, low gives pooled, uneven pigment. */
-  cut?: number;
   seed?: number;
 };
 
@@ -23,14 +25,14 @@ type DryBrushProps = {
  * noise is added to it and the sum is cut hard, so paint stays fully opaque
  * and breaks into streaks where the brush runs dry. Nothing is drawn blurred.
  */
-function DryBrush({ id, bristle, reach, dryness = 0.72, cut = 9, seed = 3 }: DryBrushProps) {
+function DryBrush({ id, bristle, reach, dryness = 0.72, seed = 3 }: DryBrushProps) {
   return (
     <filter id={id} x="-5%" y="-5%" width="110%" height="110%" colorInterpolationFilters="sRGB">
-      <feTurbulence type="fractalNoise" baseFrequency={bristle} numOctaves="3" seed={seed} result="bristle" />
+      <feTurbulence type="fractalNoise" baseFrequency={bristle} numOctaves="2" seed={seed} result="bristle" />
       <feGaussianBlur in="SourceAlpha" stdDeviation={reach} result="distance" />
       <feComposite in="distance" in2="bristle" operator="arithmetic" k2="1" k3="1.1" k4={-0.55} result="sum" />
       <feComponentTransfer in="sum" result="cut">
-        <feFuncA type="linear" slope={cut} intercept={0.5 - cut * dryness} />
+        <feFuncA type="linear" slope="9" intercept={0.5 - 9 * dryness} />
       </feComponentTransfer>
       <feComposite in="SourceGraphic" in2="cut" operator="in" />
     </filter>
@@ -48,7 +50,7 @@ export type GouacheFilterIds = {
 
 /** Collision-free filter ids. Pass them to one `<GouacheFilterDefs>` and use as `url(#id)`. */
 export function useGouacheFilters(): GouacheFilterIds {
-  const id = useId();
+  const id = useSvgId();
   return { paperGrainId: `${id}grain`, inkEdgeId: `${id}ink`, washEdgeId: `${id}wash` };
 }
 
@@ -91,7 +93,7 @@ export type GouacheWashWallProps = {
 };
 
 // Painted in order: a thin wash (`under` keeps bare paper out of the middle),
-// upright strokes, level strokes closing the foot, then `tone` where pigment pools.
+// upright strokes, then level strokes closing the foot.
 const WALL = {
   wall: {
     viewBox: "0 0 600 720",
@@ -100,7 +102,6 @@ const WALL = {
     foot: "M-60 560C140 548 380 566 590 552L570 654C400 668 170 650 -60 664Z",
     down: "M-60 -60H170V600H-60ZM130 -60H330L322 610L120 596ZM290 -60H452L458 594L286 606ZM410 -60H506C540 -10 552 50 546 120C540 190 560 250 552 330C546 410 562 480 548 560C540 590 500 598 412 592Z",
     across: "M-60 500C120 488 360 502 566 490L584 560C400 574 160 556 -60 572ZM-60 556C140 546 380 560 560 546L548 624C400 640 170 624 -60 638Z",
-    tone: "M-60 -60H500C530 0 540 80 536 300C534 420 544 520 530 590C380 610 160 596 -60 610Z",
   },
   banner: {
     viewBox: "0 0 400 480",
@@ -109,9 +110,27 @@ const WALL = {
     foot: "M-60 380C110 370 280 388 460 376V444C300 456 120 438 -60 450Z",
     down: "M-60 -60H130V400H-60ZM100 -60H230L226 408L96 398ZM200 -60H330L334 398L196 406ZM300 -60H460V400H300Z",
     across: "M-60 340C90 330 270 344 460 334V392C270 402 110 388 -60 396ZM-60 380C110 372 280 386 460 374V426C280 438 110 420 -60 432Z",
-    tone: "M-60 -60H460V404C280 414 110 400 -60 410Z",
   },
 } as const;
+
+// Second-coat strokes, thinner or thicker than the coat below. They sit in the
+// 600 x 720 space and stretch to the variant; gradients fade them along the pull.
+const COATS = {
+  light: [
+    "M-20 90C10 86 50 92 88 88C96 230 82 360 92 500L-20 504Z",
+    "M128 -20H226C232 90 218 180 224 330C190 336 160 328 130 334C136 200 122 90 128 -20Z",
+    "M330 -20H438C432 40 442 90 436 150L326 146Z",
+    "M468 30C490 26 508 32 524 28C530 180 518 300 526 450L472 456C464 300 476 170 468 30Z",
+  ],
+  deep: [
+    "M62 -20H150C144 120 156 250 146 430L68 424C74 260 56 130 62 -20Z",
+    "M-20 -20H34C40 80 28 160 36 270L-20 266Z",
+    "M232 -20H322C316 30 328 90 320 140L236 144Z",
+    "M500 150C520 146 534 152 546 148C552 270 538 380 544 500L494 496C502 380 492 270 500 150Z",
+  ],
+} as const;
+const COAT_INK = { light: "#F4F6F7", deep: "#0B1C24" } as const;
+const TONES = ["light", "deep"] as const;
 
 /**
  * Painted gouache wall behind the framed keepsake card, closed by one bold
@@ -124,8 +143,9 @@ export function GouacheWashWall({
   stripeColor = "var(--stripe, var(--vermilion))",
   className,
 }: GouacheWashWallProps) {
-  const id = useId();
+  const id = useSvgId();
   const art = WALL[variant];
+  const [, , width, height] = art.viewBox.split(" ").map(Number);
   return (
     <div className={cx(styles.wall, variant === "banner" && styles.wallBanner, className)}>
       <svg
@@ -139,18 +159,26 @@ export function GouacheWashWall({
         <defs>
           <DryBrush id={`${id}down`} bristle="0.13 0.005" reach="13 16" dryness={0.69} seed={7} />
           <DryBrush id={`${id}across`} bristle="0.005 0.15" reach="36 5" dryness={0.68} seed={4} />
-          <DryBrush id={`${id}light`} bristle="0.016 0.0035" reach="20 20" dryness={1.06} cut={3} seed={21} />
-          <DryBrush id={`${id}deep`} bristle="0.004 0.014" reach="20 20" dryness={1.04} cut={3} seed={5} />
+          {TONES.map((tone) => (
+            <linearGradient key={tone} id={id + tone} x1="0" y1="0" x2="0" y2="1">
+              <stop stopColor={COAT_INK[tone]} stopOpacity="0" />
+              <stop offset="0.4" stopColor={COAT_INK[tone]} stopOpacity="0.12" />
+              <stop offset="1" stopColor={COAT_INK[tone]} stopOpacity="0" />
+            </linearGradient>
+          ))}
         </defs>
         <g opacity="0.68">
           <path d={art.under} />
           <path d={art.wash} filter={`url(#${id}down)`} />
           <path d={art.foot} filter={`url(#${id}across)`} />
         </g>
-        <path d={art.down} filter={`url(#${id}down)`} />
+        <g filter={`url(#${id}down)`}>
+          <path d={art.down} />
+          <g transform={`scale(${width / 600} ${height / 720})`}>
+            {TONES.map((tone) => COATS[tone].map((d) => <path key={d} d={d} fill={`url(#${id + tone})`} />))}
+          </g>
+        </g>
         <path d={art.across} filter={`url(#${id}across)`} />
-        <path d={art.tone} filter={`url(#${id}light)`} fill="#F4F6F7" opacity="0.16" />
-        <path d={art.tone} filter={`url(#${id}deep)`} fill="#0B1C24" opacity="0.14" />
       </svg>
       <BrushBand className={styles.wallStripe} primary={stripeColor} seed={9} />
       <div className={styles.wallContent}>{children}</div>
@@ -170,7 +198,7 @@ type BrushBandProps = {
 
 /** One loaded flat brush pulled across the page, with an optional second pigment under it. */
 function BrushBand({ primary, accent, seed = 2, className, style }: BrushBandProps) {
-  const id = useId();
+  const id = useSvgId();
   return (
     <svg
       className={cx(styles.band, className)}
@@ -232,17 +260,17 @@ export function InkRule({ orientation = "horizontal", color, className }: InkRul
   const id = useId();
   const vertical = orientation === "vertical";
   const sum = [...id].reduce((n, c) => n + c.charCodeAt(0), 0);
+  // The svg is taken out of flow, so its viewBox never sets the height of the row it divides.
   return (
-    <svg
+    <span
       className={cx(styles.rule, vertical && styles.ruleVertical, className)}
       style={color ? { color } : undefined}
-      viewBox={vertical ? "0 0 8 1000" : "0 0 1000 8"}
-      preserveAspectRatio="none"
-      fill="currentColor"
       aria-hidden="true"
     >
-      <path d={RULES[sum % RULES.length]} transform={vertical ? "matrix(0 1 1 0 0 0)" : undefined} />
-    </svg>
+      <svg viewBox={vertical ? "0 0 8 1000" : "0 0 1000 8"} preserveAspectRatio="none" fill="currentColor">
+        <path d={RULES[sum % RULES.length]} transform={vertical ? "matrix(0 1 1 0 0 0)" : undefined} />
+      </svg>
+    </span>
   );
 }
 
@@ -261,12 +289,12 @@ export type PebbleProgressProps = {
 };
 
 const PEBBLES = [
-  "M3.2 12.6C2.4 8.3 8.4 3.9 14.6 3.2C20.6 2.6 25.2 5.2 25.3 9.3C25.4 14 19.8 17.2 13.4 17.5C7.8 17.7 3.9 16.2 3.2 12.6Z",
-  "M2.9 11.9C3 7 8.6 3 14.4 3.3C20.4 3.6 25.4 8 25.2 12.6C25 16.4 19.9 17.1 13.9 17.2C7.7 17.3 2.8 16.2 2.9 11.9Z",
-  "M3 8.3C3.9 4.4 9.6 2.7 15 3.6C20.8 4.6 25.6 8.8 25 13C24.4 17 18.8 17.7 13.2 16.8C7.2 15.8 2.1 12.4 3 8.3Z",
-  "M3.1 13.2C2.3 9 7 4.4 13 3.3C19 2.2 25 4 25.4 8.6C25.8 13.1 20.6 16.6 14.6 17.3C8.9 17.9 3.8 17 3.1 13.2Z",
-  "M2.8 10.6C3.1 6.1 9 3.3 15.2 3.1C21.2 2.9 25.5 6 25 10.4C24.5 14.9 18.9 17.5 12.9 17.4C7.1 17.3 2.5 15 2.8 10.6Z",
-  "M3.4 11.2C4 6.8 9.8 2.9 15.7 3C21.4 3.1 25.7 6.5 24.9 11C24.1 15.5 18.3 17.9 12.5 17.5C7 17.1 2.8 15.3 3.4 11.2Z",
+  "M3.4 12.6C2.7 8.1 7.5 3.4 12.5 2.7C17.3 2 21 4.8 21 9.1C21.1 14.1 16.6 17.5 11.5 17.8C7 18 3.9 16.5 3.4 12.6Z",
+  "M3.1 11.9C3.2 6.7 7.7 2.5 12.3 2.8C17.1 3.1 21.1 7.8 21 12.6C20.8 16.7 16.7 17.4 11.9 17.5C7 17.6 3 16.5 3.1 11.9Z",
+  "M3.2 8.1C3.9 3.9 8.5 2.1 12.8 3.1C17.4 4.2 21.3 8.6 20.8 13.1C20.3 17.3 15.8 18 11.4 17.1C6.6 16 2.5 12.4 3.2 8.1Z",
+  "M3.3 13.3C2.6 8.8 6.4 3.9 11.2 2.8C16 1.6 20.8 3.5 21.1 8.4C21.4 13.2 17.3 16.9 12.5 17.6C7.9 18.3 3.8 17.3 3.3 13.3Z",
+  "M3 10.5C3.3 5.7 8 2.8 13 2.6C17.8 2.4 21.2 5.6 20.8 10.3C20.4 15.1 15.9 17.8 11.1 17.7C6.5 17.6 2.8 15.2 3 10.5Z",
+  "M3.5 11.2C4 6.5 8.6 2.4 13.4 2.5C17.9 2.6 21.4 6.2 20.7 10.9C20.1 15.7 15.4 18.3 10.8 17.8C6.4 17.4 3 15.5 3.5 11.2Z",
 ];
 
 /** Six ink pebbles for the contribution flow. Painted when reached, outlined when ahead. */
@@ -291,7 +319,7 @@ export function PebbleProgress({
           const reached = step <= current;
           const pebble = (
             <>
-              <svg width="28" height="20" viewBox="0 0 28 20" aria-hidden="true">
+              <svg width="24" height="20" viewBox="0 0 24 20" aria-hidden="true">
                 {reached && <path className={styles.pebblePaint} d={PEBBLES[i % PEBBLES.length]} />}
                 {step >= current && <path className={styles.pebbleInk} d={PEBBLES[i % PEBBLES.length]} />}
               </svg>
@@ -407,7 +435,8 @@ export function InviteTicket({
           <path d="M16 2.4C11 2 7 2.6 2.6 2.2C2 14 2.8 24 2.3 36C10.6 37.6 11.4 61.4 2.5 64C3 76 2.1 86 2.7 97.6C7 97.2 11 98 16 97.6" />
         </svg>
         <svg className={styles.ticketMiddle} viewBox="0 0 400 100" preserveAspectRatio="none">
-          <path d="M0 2.4C90 1.4 210 3.2 400 2V98C260 96.8 130 98.8 0 97.6" />
+          <path d="M0 2.4C90 1.4 210 3.2 400 2V98C260 96.8 130 98.8 0 97.6Z" stroke="none" />
+          <path d="M0 2.4C90 1.4 210 3.2 400 2M0 97.6C130 98.8 260 96.8 400 98" fill="none" />
         </svg>
         <svg className={styles.ticketEnd} viewBox="0 0 16 100" preserveAspectRatio="none">
           <path d="M0 2C5 2.5 9 1.8 13.5 2.3C13.9 14 13.2 25 13.7 35.6C5.2 38 4.8 62 13.5 64.4C13 76 13.9 87 13.4 97.8C9 98.2 5 97.5 0 98" />
