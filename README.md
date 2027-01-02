@@ -1,10 +1,12 @@
 # Meaning Machine
 
-Meaning Machine asks the hackathon's prompt (*"What does the future you want look like?"*) to people all over the world. We ground our asks in personal meaning: whether it's concrete, mundane detail or grand, sweeping narratives, all perspectives are welcome.
+The Meaning Machine is a collaborative project that invites you to share with the world what a good life means for you, what you find meaningful, and your hopes for 2027.
 
-A global, participatory atlas of the good life and a personal archive for meaningful moments, built for **Build the future with the Gemini API (New Year Virtual Hackathon)** hosted by Google DeepMind and Cerebral Valley (Dec 31, 2026 to Jan 10, 2027).
+The Meaning Machine will make you an individual piece of artwork based on what you share. You will also join the globe with illustrated map pins inspired by your contributions. As more contributions are added, the Meaning Machine will grow and create new explorable artistic representations of the full complexity and diversity of what is meaningful to the people around the world who have taken part in the project.
 
-People from around the world are invited to share in their own language across three planes:
+The Meaning Machine is a project by [Yanqing Cheng (Qing)](https://yanqingcheng.com), created as part of the [Gemini New Year's Hackathon 2027](https://cerebralvalley.ai/e/gemini-new-year-hackathon) (hosted by Google DeepMind and Cerebral Valley, Dec 31, 2026 to Jan 10, 2027). The theme of the hackathon is *"What does the future you want look like?"* Meaning Machine turns this question to all of you, to visualise what it could all mean together.
+
+We ground our asks in personal meaning: whether it's concrete, mundane detail or grand, sweeping narratives, all perspectives are welcome. People from around the world are invited to share in their own language across three planes:
 1. **Ideal Life:** What a normal day in a good life looks like to them, in their own words and from their own perspective.
 2. **Memories:** One to four real moments from their own life (stories, photographs, or both) across time and place.
 3. **2027:** An optional intention, goal, or hope for the coming year.

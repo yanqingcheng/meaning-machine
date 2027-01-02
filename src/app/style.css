@@ -54,6 +54,10 @@ nav a,
   text-decoration: none;
 }
 
+.cta {
+  color: var(--paper);
+}
+
 header a {
   display: inline-flex;
   align-items: center;
@@ -194,6 +198,7 @@ small {
 }
 
 button.outline,
+.cta.outline,
 button[aria-pressed="false"] {
   background: transparent;
   color: var(--ink);
@@ -201,6 +206,7 @@ button[aria-pressed="false"] {
 }
 
 button.outline:hover:not(:disabled),
+.cta.outline:hover,
 button[aria-pressed="false"]:hover:not(:disabled) {
   background: var(--paper-sunk);
 }

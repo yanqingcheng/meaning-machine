@@ -6,7 +6,8 @@ import "./style.css";
 
 export const metadata: Metadata = {
   title: "Meaning Machine",
-  description: "An atlas of memories, hopes and visions of a good life.",
+  description:
+    "A collaborative project inviting you to share with the world what a good life means for you, what you find meaningful, and your hopes for 2027.",
 };
 
 export const viewport: Viewport = {

@@ -249,6 +249,7 @@ export function Footer({ lang = "en" }: { lang?: SiteLocale }) {
   const common = ui[lang].common;
   return (
     <footer>
+      <a href="/about">{common.about}</a>
       <a href="/privacy">{common.privacy}</a>
       <a href="/terms">{common.terms}</a>
       <a href="/me">{words[lang].me}</a>

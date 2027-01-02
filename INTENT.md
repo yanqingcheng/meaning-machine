@@ -25,6 +25,18 @@ From Qing's kickoff ([docs/OWNER-LOG.md](docs/OWNER-LOG.md), 2027-01-01):
 - **Resonance AND difference, never one blurred consensus.** People see diversity, uniqueness, and idiosyncrasy across the world while meaningfully privileging their own perspective.
 - **Awe-inspiring collective feeling, honest about uncertainty.** Carried from *Poems Atlas*: *"make it awe inspiring and magnificent. I want people to feel the collective history of human feeling."* Original languages stay primary, and approximate times or places stay visibly honest.
 
+### Public description (canonical copy, pinned 2027-01-02)
+
+`[Editorial: Lightly cleaned up from Qing's dictation in docs/OWNER-LOG.md (2027-01-02) for use in README, About pages, and public descriptions. Keep Qing's wording intact.]`
+
+> The Meaning Machine is a collaborative project that invites you to share with the world what a good life means for you, what you find meaningful, and your hopes for 2027.
+>
+> The Meaning Machine will make you an individual piece of artwork based on what you share. You will also join the globe with illustrated map pins inspired by your contributions. As more contributions are added, the Meaning Machine will grow and create new explorable artistic representations of the full complexity and diversity of what is meaningful to the people around the world who have taken part in the project.
+>
+> The Meaning Machine is a project by [Yanqing Cheng (Qing)](https://yanqingcheng.com), created as part of the [Gemini New Year's Hackathon 2027](https://cerebralvalley.ai/e/gemini-new-year-hackathon). The theme of the hackathon is *"What does the future you want look like?"* Meaning Machine turns this question to all of you, to visualise what it could all mean together.
+
+Suggested closing links for public pages: **"Explore the world"** (`/`) and **"Contribute your own"** (`/contribute`).
+
 ---
 
 ## 2. Settled Decisions (Pinned by Qing)

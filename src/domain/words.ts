@@ -347,6 +347,7 @@ export const controls = {
 const uiEn = {
   common: {
     brand: "Meaning Machine",
+    about: "About",
     privacy: "Privacy",
     terms: "Terms",
     language: "Language",
@@ -513,6 +514,7 @@ export const ui: Record<SiteLocale, UiCopy> = {
   "zh-Hans": {
     common: {
       brand: "Meaning Machine",
+      about: "关于",
       privacy: "隐私",
       terms: "条款",
       language: "语言",
@@ -666,6 +668,7 @@ export const ui: Record<SiteLocale, UiCopy> = {
   es: {
     common: {
       brand: "Meaning Machine",
+      about: "Acerca de",
       privacy: "Privacidad",
       terms: "Términos",
       language: "Idioma",
@@ -823,6 +826,7 @@ export const ui: Record<SiteLocale, UiCopy> = {
   ja: {
     common: {
       brand: "Meaning Machine",
+      about: "このプロジェクトについて",
       privacy: "プライバシー",
       terms: "利用規約",
       language: "言語",
@@ -980,6 +984,7 @@ export const ui: Record<SiteLocale, UiCopy> = {
   fr: {
     common: {
       brand: "Meaning Machine",
+      about: "À propos",
       privacy: "Confidentialité",
       terms: "Conditions",
       language: "Langue",

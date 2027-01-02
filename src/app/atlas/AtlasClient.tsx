@@ -646,6 +646,7 @@ export function AtlasClient({ initialPlane, initialPinId }: AtlasClientProps) {
 
       <footer className={styles.atlasFooter}>
         <div className={styles.footerLinks}>
+          <a href="/about">{u.common.about}</a>
           <a href="/privacy">{u.common.privacy}</a>
           <a href="/terms">{u.common.terms}</a>
           <button
@@ -670,6 +671,9 @@ export function AtlasClient({ initialPlane, initialPinId }: AtlasClientProps) {
             <div className={styles.aboutPopover} role="dialog" aria-label={extra.aboutMap}>
               <p>{extra.aboutColour}</p>
               <p>{u.atlas.uncertaintyNote}</p>
+              <p>
+                <a href="/about">{u.common.about}</a>
+              </p>
             </div>
           )}
         </div>

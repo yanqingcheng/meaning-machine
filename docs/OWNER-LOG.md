@@ -518,3 +518,21 @@ Conventions:
 > also we should do the painting in code
 
 > but yeah some mockups as well as documenting pls
+
+---
+
+## 2027-01-02 - Public Project Description (Dictated for README and About Pages)
+
+`[Editorial: Context - Qing dictated public-facing description copy for explaining the project to others in README, About pages, and similar places, noting to clean up dictation lightly without changing her wording too hard.]`
+
+> Dictate you some intents that can be used to describe what the project is to other people and you're free to use them in README or about pages and things like that.
+>
+> The Meaning Machine is a collaborative project that invites you to share with the world what a good life means for you, what you find meaningful, and your hopes for 2027.
+>
+> The Meaning Machine will make you an individual piece of artwork based on what you share. You will also join the globe with illustrated map pins inspired by your contributions. As more contributions are added, the Meaning Machine will also grow and create new explorable artistic representations of the full complexity and diversity of what is meaningful to the people around the world who have taken part in the project.
+>
+> The Meaning Machine is a project by Yanqing Cheng (Qing). Link to yanqingcheng.com. as part of the Gemini New Year's Hackathon 2027. The theme of the hackathon is: What does the future you want look like? Meaning Machine turns this question to all of you, to visualise what it could all mean together.
+>
+> And then it can be like, "Explore the world, contribute your own." Or whatever links you want there.
+>
+> That was just pure dictation so feel free to clean this up to save it but obviously don't change my wording too hard.
